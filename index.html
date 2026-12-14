@@ -37,6 +37,7 @@
           <p class="hint">JSON, HTML, ZIP, RAR, 7z или папка Telegram</p>
           <div class="examples"><button class="demo" id="demo"><svg><use href="#play"/></svg>Посмотреть пример</button><button class="demo" id="allExamples">Все карточки</button></div>
           <p class="secure"><svg><use href="#lock"/></svg>Переписка остаётся на устройстве</p>
+          <a class="offline" href="./offline.html" download="Итоги чата.html">Скачать офлайн-версию</a>
         </div>
         <button class="art" id="coverBtn" aria-label="Открыть демо итогов">
           <span class="back back1"></span><span class="back back2"></span>
@@ -52,11 +53,11 @@
           <div class="tabs" id="guidetabs"><button data-guide="desktop" aria-pressed="true">Telegram Desktop</button><button data-guide="mac" aria-pressed="false">Telegram для macOS</button><button data-guide="phone" aria-pressed="false">Телефон и Web</button></div>
           <div id="desktop" class="steps">
             <article><h3>1. Откройте диалог</h3><p>Запустите <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a> на Windows, Linux или Mac. Нажмите <b>⋮</b> в шапке нужного чата и выберите «Экспорт истории чата».</p>
-              <button class="shot" aria-label="Увеличить снимок меню"><img src="./guide/menu.png" alt="Кнопка с тремя точками в правой части шапки чата"></button>
+              <button class="shot" aria-label="Увеличить снимок меню"><img width="836" height="122" data-src="./guide/menu.png" alt="Кнопка с тремя точками в правой части шапки чата"></button>
               <p>Понадобится один обычный облачный диалог. Выгружать все данные аккаунта не нужно.</p>
             </article>
             <article><h3>2. С 1 января</h3><p>Нажмите на дату внизу окна. Выберите <b>1 января <span class="yearNow">2026</span>, 00:00</b> и конец периода «Сегодня». Выберите JSON. Для карточки с картинками оставьте галочку <b>«Стикеры»</b>. Для лёгкой выгрузки отключите все вложения. Нажмите «Экспортировать».</p>
-              <button class="shot" aria-label="Увеличить настройки экспорта"><img src="./guide/settings.png" alt="Формат JSON, строка с датами и кнопка «Экспортировать» под списком вложений"></button>
+              <button class="shot" aria-label="Увеличить настройки экспорта"><img width="840" height="1096" data-src="./guide/settings.png" alt="Формат JSON, строка с датами и кнопка «Экспортировать» под списком вложений"></button>
               <small>На снимке показано, где находятся настройки. Даты и галочки измените по инструкции выше.</small>
             </article>
             <article><h3>3. Откройте результат</h3><p>Нажмите «Показать данные». Для статистики хватит <b>result.json</b>. Для стикеров или многостраничного HTML выберите <b>папку целиком</b> или архив с ней.</p>
@@ -66,7 +67,7 @@
           </div>
           <div id="mac" class="steps" hidden>
             <article><h3>1. Меню открытого чата</h3><p>В <a href="https://macos.telegram.org/" target="_blank" rel="noopener">Telegram для macOS</a> откройте диалог и нажмите на три точки справа вверху. Выберите <b>Export Chat History…</b> или «Экспорт истории чата».</p>
-              <button class="shot macShot" aria-label="Увеличить меню Telegram для macOS"><img src="./guide/mac-menu.png" alt="Пункт Export Chat History в меню Telegram для macOS над пунктом Auto-Delete Messages"></button>
+              <button class="shot macShot" aria-label="Увеличить меню Telegram для macOS"><img width="422" height="648" data-src="./guide/mac-menu.png" alt="Пункт Export Chat History в меню Telegram для macOS над пунктом Auto-Delete Messages"></button>
               <small>Если в окне можно выбрать JSON, используйте вкладку Telegram Desktop.</small>
             </article>
             <article><h3>2. Даты и вложения</h3>
@@ -113,7 +114,11 @@
             <p>После нового входа в Desktop Telegram может попросить подтвердить экспорт на другом устройстве или подождать до 24 часов. Следуйте подсказке в приложении. <a href="https://bugs.telegram.org/c/60/7" target="_blank" rel="noopener">Инструкция Telegram ↗</a></p>
           </details>
           <details><summary>Как получить итоги за прошлый год?</summary><p>Поставьте начало на 1 января нужного года. Если в экспорте несколько лет, откройте «Настроить итоги» и выберите год. Сообщения вне выбранного года не попадут в расчёт.</p></details>
-          <details><summary>Что происходит с перепиской?</summary><p>Файлы и пароль обрабатываются в памяти браузера. Мы не отправляем их на сервер, не подключаем аналитику и не сохраняем историю. Кнопка «Другой чат» завершает обработку и очищает результат. Скачанные карточки остаются у вас.</p></details>
+          <details id="privacy"><summary>Кто видит мою переписку?</summary>
+            <p>Чат, пароль архива и стикеры обрабатывает браузер на вашем устройстве. Сервис не отправляет их на сервер, не сохраняет переписку в браузере и не использует аналитику. Для входа в Telegram здесь ничего вводить не нужно.</p>
+            <p>При открытии сайта GitHub Pages получает запросы на файлы сайта и <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection" target="_blank" rel="noopener">регистрирует IP-адрес</a>. Для работы без сети скачайте офлайн-версию, отключите интернет, откройте её в браузере и только потом выберите экспорт.</p>
+            <p>Кнопка «Другой чат» очищает текущий отчёт. Сохранённые изображения и видео остаются на устройстве. Перед отправкой друзьям проверьте, какие имена, стикеры и слова на них видны.</p>
+          </details>
           <details><summary>Нужно ли скачивать сами голосовые?</summary><p>Нет. Подсчёт идёт по типам сообщений и длительности, если она указана в экспорте. Аудио не воспроизводится и не расшифровывается. Если времени нет, покажем только количество записей.</p></details>
         </div>
       </section>

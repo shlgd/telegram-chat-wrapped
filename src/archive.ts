@@ -42,7 +42,12 @@ async function readContainer(file:File,format:'RAR'|'7z',wasm?:string):Promise<E
   const fallback='Распакуйте '+format+' на устройстве и выберите папку экспорта.'
   let reader:ArchiveReader|undefined
   try{
-    const mod=await libarchiveWasm(wasm?{wasmBinary:b64(wasm.split(',')[1])}:undefined)
+    let wasmBinary:Uint8Array<ArrayBuffer>|undefined
+    if(wasm){
+      const stream=new Blob([b64(wasm)]).stream().pipeThrough(new DecompressionStream('gzip'))
+      wasmBinary=new Uint8Array(await new Response(stream).arrayBuffer())
+    }
+    const mod=await libarchiveWasm(wasmBinary?{wasmBinary}:undefined)
     reader=new ArchiveReader(mod,new Int8Array(await file.arrayBuffer()))
     let total=0
     for(const entry of reader.entries()){

@@ -1,5 +1,4 @@
-import '@fontsource-variable/onest'
-import '@fontsource-variable/unbounded'
+import './fonts.css'
 import './style.css'
 import LocalReader from './worker?worker&inline'
 import {BlobReader,BlobWriter,ZipWriter,configure} from '@zip.js/zip.js'
@@ -62,7 +61,22 @@ for(const d of [modal,prefs])d.onclick=e=>{
   const box=d.getBoundingClientRect()
   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)d===modal?cancel():d.close()
 }
+// The guide is optional. Only fetch the local screenshots people actually view.
+const loadGuideImage=(img:HTMLImageElement)=>{
+  if(!img.hasAttribute('src')&&img.dataset.src)img.src=img.dataset.src
+}
+const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    loadGuideImage(entry.target as HTMLImageElement)
+    observer?.unobserve(entry.target)
+  }
+},{rootMargin:'90px'}):null
+document.querySelectorAll<HTMLImageElement>('.shot img[data-src]').forEach(img=>{
+  if(observer)observer.observe(img)
+  else loadGuideImage(img)
+})
 document.querySelectorAll<HTMLButtonElement>('.shot').forEach(b=>b.onclick=()=>{
+  loadGuideImage(b.querySelector('img')!)
   const img=b.querySelector('img')!.cloneNode() as HTMLImageElement
   img.className='large';pop('','',img)
 })
