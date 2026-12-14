@@ -1,0 +1,289 @@
+import '@fontsource-variable/onest'
+import '@fontsource-variable/unbounded'
+import './style.css'
+import LocalReader from './worker?worker&inline'
+import {BlobReader,BlobWriter,ZipWriter,configure} from '@zip.js/zip.js'
+import {cards,draw,fonts,hero,type Card,type Style} from './cards'
+import {date,num,seconds,type Stats,type Options} from './stats'
+import {demo} from './demo'
+configure({useWebWorkers:false})
+const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
+const input=(id:string)=>$<HTMLInputElement>(id)
+const btn=(id:string)=>$<HTMLButtonElement>(id)
+const element=<T extends keyof HTMLElementTagNameMap>(tag:T,text='')=>{
+  const e=document.createElement(tag);e.textContent=text;return e
+}
+const modal=$<HTMLDialogElement>('modal'),body=$('modalBody'),prefs=$<HTMLDialogElement>('preferences')
+const story=$<HTMLCanvasElement>('story'),year=$<HTMLSelectElement>('year')
+const ready=fonts().then(()=>hero($<HTMLCanvasElement>('hero')))
+let worker:Worker|undefined,selected:File[]=[],isDemo=false,stats:Stats|undefined
+let position=0,deck:Card[]=[],style:Style='pop',skipped=0,working=false
+let options:Options={year:2026,words:true,quotes:false,includeForwarded:true},anonymous=false
+function pop(title:string,description='',...content:HTMLElement[]){
+  body.replaceChildren()
+  if(title)body.append(element('h2',title))
+  if(description)body.append(element('p',description))
+  body.append(...content)
+  if(!modal.open)modal.showModal()
+}
+function dismiss(){working=false;modal.close();body.replaceChildren()}
+function busy(title:string){
+  working=true
+  const bar=element('div');bar.className='busy'
+  pop(title,'Всё обрабатывается на этом устройстве.',bar)
+}
+function stop(){
+  worker?.terminate();worker=undefined;selected=[];working=false
+}
+function cancel(){
+  if(working||selected.length)stop()
+  dismiss()
+}
+modal.querySelector('button')!.onclick=cancel
+modal.oncancel=cancel
+prefs.querySelector('button')!.onclick=()=>prefs.close()
+for(const d of [modal,prefs])d.onclick=e=>{
+  if(e.target!==d)return
+  const box=d.getBoundingClientRect()
+  if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)d===modal?cancel():d.close()
+}
+document.querySelectorAll<HTMLButtonElement>('.shot').forEach(b=>b.onclick=()=>{
+  const img=b.querySelector('img')!.cloneNode() as HTMLImageElement
+  img.className='large';pop('','',img)
+})
+document.querySelectorAll<HTMLButtonElement>('[data-guide]').forEach(b=>b.onclick=()=>{
+  const mac=b.dataset.guide==='mac'
+  $('mac').hidden=!mac;$('desktop').hidden=mac;$('credit').hidden=mac
+  document.querySelectorAll('[data-guide]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)))
+})
+const pick=()=>input('files').click(),folder=()=>input('directory').click()
+btn('filesBtn').onclick=pick;btn('folderBtn').onclick=folder
+document.querySelector<HTMLButtonElement>('.pick')!.onclick=pick
+document.querySelector<HTMLButtonElement>('.chooseFolder')!.onclick=folder
+for(const id of ['directory','files']){
+  input(id).onchange=()=>{
+    const files=Array.from(input(id).files||[])
+    input(id).value=''
+    if(files.length)start(files)
+  }
+}
+function dropping(e:DragEvent){return !!e.dataTransfer?.types.includes('Files')}
+window.ondragover=e=>{if(dropping(e)){e.preventDefault();if(!modal.open&&!prefs.open&&!$('home').hidden)$('drop').hidden=false}}
+window.ondragleave=e=>{if(!e.relatedTarget)$('drop').hidden=true}
+async function collect(entry:FileSystemEntry,files:File[]){
+  if(entry.isFile){
+    const f=await new Promise<File>((ok,fail)=>(entry as FileSystemFileEntry).file(ok,fail))
+    Object.defineProperty(f,'webkitRelativePath',{value:entry.fullPath.slice(1)})
+    files.push(f)
+  }else if(entry.isDirectory){
+    const reader=(entry as FileSystemDirectoryEntry).createReader()
+    for(;;){
+      const batch=await new Promise<FileSystemEntry[]>((ok,fail)=>reader.readEntries(ok,fail))
+      if(!batch.length)break
+      for(const item of batch)await collect(item,files)
+    }
+  }
+}
+window.ondrop=async e=>{
+  if(!dropping(e))return
+  e.preventDefault();$('drop').hidden=true
+  if(!e.dataTransfer||modal.open||prefs.open||$('home').hidden)return
+  const files=Array.from(e.dataTransfer.files)
+  const entries=Array.from(e.dataTransfer.items).map(i=>i.webkitGetAsEntry?.())
+  try{
+    if(entries.some(i=>i?.isDirectory)){
+      files.length=0
+      for(const entry of entries)if(entry)await collect(entry,files)
+    }
+    if(files.length)start(files)
+  }catch{pop('Папка не открылась','Нажмите «Папка» и выберите каталог экспорта.')}
+}
+function start(files:File[]){
+  stop();selected=files;isDemo=false;skipped=0
+  worker=new LocalReader()
+  worker.onerror=()=>{stop();pop('Не удалось прочитать файл','Попробуйте экспорт одного чата без вложений или другой браузер.')}
+  worker.onmessage=({data})=>{
+    working=false
+    if(data.kind==='password'){
+      const form=element('form'),password=element('input'),submit=element('button','Открыть')
+      password.type='password';password.autocomplete='off';password.placeholder='Пароль экспорта'
+      password.setAttribute('aria-label','Пароль экспорта');password.required=true
+      submit.className='primary';form.append(password,submit)
+      form.onsubmit=e=>{e.preventDefault();const p=password.value;password.value='';read(p)}
+      pop('Закрытый архив',data.message,form);password.focus()
+    }else if(data.kind==='chats'){
+      const form=element('form'),select=element('select'),submit=element('button','Продолжить')
+      select.setAttribute('aria-label','Чат')
+      data.names.forEach((s:string,i:number)=>select.add(new Option(s,String(i))))
+      submit.className='primary';form.append(select,submit)
+      form.onsubmit=e=>{e.preventDefault();busy('Читаем диалог');worker?.postMessage({action:'select',index:Number(select.value)})}
+      pop('Выберите чат','В выгрузке несколько диалогов.',form)
+    }else if(data.kind==='years'){
+      selected=[];skipped=data.skipped;setup(data.years);calculate()
+    }else if(data.kind==='result'){
+      dismiss();void result(data.stats)
+    }else{
+      if(data.step!=='analyze')stop()
+      const back=element('button',data.step==='analyze'?'Настроить':'Понятно')
+      back.className='primary';back.onclick=()=>{dismiss();if(data.step==='analyze')preferences()}
+      pop('Не получилось',data.message,back)
+    }
+  }
+  read()
+}
+function read(password?:string){
+  busy('Читаем экспорт')
+  worker?.postMessage({action:'read',files:selected,password})
+}
+function setup(years:number[]){
+  year.replaceChildren()
+  years.forEach(y=>year.add(new Option(String(y),String(y))))
+  if(years.length>1)year.add(new Option('За всё время','0'))
+  options={year:years[0],includeForwarded:true,words:true,quotes:false};anonymous=false
+  position=0
+}
+function preferences(){
+  year.value=String(options.year)
+  input('anonymous').checked=anonymous;input('words').checked=options.words
+  input('quotes').checked=options.quotes;input('forwarded').checked=options.includeForwarded
+  prefs.showModal()
+}
+btn('settings').onclick=preferences
+$('options').onsubmit=e=>{
+  e.preventDefault()
+  const changed=options.year!==Number(year.value)
+  options={year:Number(year.value),words:input('words').checked,quotes:input('quotes').checked,includeForwarded:input('forwarded').checked}
+  anonymous=input('anonymous').checked;prefs.close()
+  if(changed)position=0
+  calculate()
+}
+function calculate(){
+  if(isDemo){void result(demo(options));return}
+  busy('Считаем итоги')
+  worker?.postMessage({action:'analyze',options})
+}
+btn('coverBtn').onclick=btn('demo').onclick=()=>{
+  isDemo=true;skipped=0;setup([2026]);calculate()
+}
+btn('restart').onclick=()=>{
+  stop()
+  // A fresh document also removes old canvases, form fields and text from memory.
+  location.replace(location.pathname)
+}
+async function result(data:Stats){
+  await ready
+  stats=data;deck=cards(data,anonymous)
+  $('home').hidden=true;$('report').hidden=false
+  btn('restart').hidden=false;$('guideLink').hidden=true
+  $('rail').replaceChildren()
+  deck.forEach((card,i)=>{
+    const b=element('button');b.title=card.title;b.setAttribute('aria-label',card.title);b.onclick=()=>show(i);$('rail').append(b)
+  })
+  $('notice').textContent=[isDemo?'Демо на вымышленных данных.':'',skipped?'Пропущено строк без даты или повторов — '+num(skipped)+'.':'',
+    data.people.length>2?'Сравниваем двух самых активных. В сумме учтены все авторы.':'',
+    !options.includeForwarded?'Исключено пересланных — '+num(data.forwarded)+'.':'',
+    options.quotes&&!data.quotes.length?'Для цитат не нашлось подходящей пары реплик.':''].filter(Boolean).join(' ')
+  table(data);show(Math.min(deck.length-1,position))
+  window.scrollTo({top:0,behavior:'instant'})
+}
+function table(s:Stats){
+  $('dateRange').textContent=date(s.first,true)+' — '+date(s.last,true)+' · '+num(s.days)+' дн. с сообщениями'
+  const table=$<HTMLTableElement>('counts')
+  table.replaceChildren()
+  const head=table.createTHead().insertRow()
+  const participants=s.people.slice(0,2)
+  const names=participants.map((p,i)=>anonymous?'Участник '+(i+1):p.name.slice(0,22))
+  for(const name of ['Показатель',...names,'Всего']){
+    const th=element('th',name);th.scope='col';head.append(th)
+  }
+  const b=table.createTBody()
+  type P=Stats['totals']
+  function row(title:string,fn:(p:P)=>string|number,total?:string|number){
+    const tr=b.insertRow(),th=element('th',title);th.scope='row';tr.append(th)
+    for(const value of [...participants.map(fn),total??fn(s.totals)])tr.insertCell().textContent=typeof value==='number'?num(value):value
+  }
+  const length=(known:number,n:number,t:number)=>known?seconds(t)+(known<n?' *':''):'—'
+  row('Сообщения',p=>p.count)
+  row('С текстом',p=>p.text)
+  row('Слова без пересылок',p=>p.words)
+  row('Дни начали первыми',p=>p.first,s.days)
+  row('Ночью, 00–06',p=>p.night)
+  row('Утром, 06–10',p=>p.morning)
+  row('Явные ответы',p=>p.replies)
+  row('Ответы за минуту',p=>p.fast)
+  row('Голосовые',p=>p.voice)
+  row('Общее время',p=>length(p.known,p.voice,p.seconds))
+  row('С длительностью',p=>p.known)
+  row('В среднем',p=>length(p.known,p.voice,p.seconds/p.known))
+  row('Самое длинное',p=>length(p.known,p.voice,p.longest))
+  row('Стикеры',p=>p.stickers)
+  row('Кружочки',p=>p.rounds)
+  row('Время кружочков',p=>length(p.roundKnown,p.rounds,p.roundSeconds))
+  row('Фото',p=>p.photos);row('Видео',p=>p.videos);row('GIF',p=>p.gif)
+  row('Аудиофайлы',p=>p.music);row('Файлы',p=>p.files)
+  if(options.words){
+    row('Частая реплика',p=>p.phrase||'—',s.phrases[0]?.[0]||'—')
+    row('Эмодзи в тексте',p=>p.emoji||'—',s.emoji[0]?.[0]||'—')
+  }
+  if(s.totals.known<s.totals.voice||s.totals.roundKnown<s.totals.rounds){
+    const note=element('caption','Прочерк — нет данных о времени. Звёздочка — длительность известна только для части записей.')
+    table.append(note)
+  }
+}
+function show(index:number){
+  position=(index+deck.length)%deck.length
+  draw(story,deck,position,style,isDemo)
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    story.animate([{transform:'scale(.977) rotate(-.6deg)'},{transform:'scale(1) rotate(0)'}],{duration:195,easing:'ease-out'})
+  $('storyName').textContent=deck[position].title
+  $('period').textContent=(isDemo?'Демо · ':'')+(stats?.year||'Всё время')+' · '+(position+1)+' из '+deck.length
+  Array.from($('rail').children).forEach((b,i)=>b.setAttribute('aria-current',String(i===position)))
+}
+document.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(b=>b.onclick=()=>{
+  style=b.dataset.theme as Style
+  document.querySelectorAll('[data-theme]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)))
+  show(position)
+})
+document.querySelector<HTMLButtonElement>('.prev')!.onclick=()=>show(position-1)
+document.querySelector<HTMLButtonElement>('.next')!.onclick=()=>show(position+1)
+let startX=0,startY=0
+story.onpointerdown=e=>{startX=e.clientX;startY=e.clientY;story.setPointerCapture(e.pointerId)}
+story.onpointerup=e=>{
+  const dx=e.clientX-startX,dy=e.clientY-startY
+  if(Math.abs(dy)>36&&Math.abs(dy)>Math.abs(dx))return
+  const rect=story.getBoundingClientRect()
+  show(position+(Math.abs(dx)>32?(dx<0?1:-1):(e.clientX<rect.left+rect.width*.35?-1:1)))
+}
+window.onkeydown=e=>{
+  if(!deck.length||modal.open||prefs.open)return
+  if(e.key==='ArrowRight')show(position+1)
+  if(e.key==='ArrowLeft')show(position-1)
+}
+function download(blob:Blob,name:string){
+  const link=element('a')
+  link.download=name;link.href=URL.createObjectURL(blob)
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+const png=(canvas:HTMLCanvasElement)=>new Promise<Blob>((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(),'image/png'))
+const fileName=(i:number)=>'chat-'+(stats?.year||'all')+'-'+String(i+1).padStart(2,'0')+'.png'
+btn('save').onclick=async()=>{try{download(await png(story),fileName(position))}catch{pop('Не удалось сохранить','Попробуйте снова открыть карточку.')} }
+btn('saveAll').onclick=async()=>{
+  const zip=new ZipWriter(new BlobWriter('application/zip'),{level:0})
+  const canvas=element('canvas')
+  let aborted=false
+  const cancel=element('button','Отменить')
+  cancel.className='secondary'
+  const halt=()=>{aborted=true}
+  modal.addEventListener('close',halt,{once:true})
+  cancel.onclick=()=>{halt();dismiss()}
+  try{
+    for(const [i,page] of deck.entries()){
+      if(aborted)return
+      pop('Собираем ZIP',(i+1)+' из '+deck.length+' · '+page.title,cancel)
+      draw(canvas,deck,i,style,isDemo)
+      await zip.add(fileName(i),new BlobReader(await png(canvas)))
+    }
+    const blob=await zip.close()
+    if(!aborted){download(blob,'chat-'+(stats?.year||'all')+'.zip');dismiss()}
+  }catch{pop('ZIP не создан','Попробуйте сохранить нужные карточки по одной.')}
+}

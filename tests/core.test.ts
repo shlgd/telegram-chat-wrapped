@@ -70,3 +70,27 @@ test('Серия дней и пропуски метаданных',()=>{
   assert.equal(s.totals.voice,4)
   assert.equal(s.totals.night,4)
 })
+test('Десятиминутный интервал, первые сообщения и быстрые ответы не зависят от часа',()=>{
+  const rows=parseJson(['2026-03-01T23:56:00','2026-03-01T23:56:43','2026-03-02T00:01:00','2026-03-02T00:06:00'].map((date,index)=>({...sample,date,id:index,from_id:String(index%2)})))
+  const s=analyze(rows,options)
+  assert.equal(s.burst,3)
+  assert.equal(s.burstTime,rows[0].time)
+  assert.deepEqual(s.burstAuthors,[0,1,0])
+  assert.equal(s.totals.fast,1)
+  assert.equal(s.totals.first,2)
+  assert.equal(s.people[0].first,2)
+})
+test('Смешанная длительность и отсутствие пересылок в словаре',()=>{
+  const rows=parseJson([{...sample,media_type:'voice_message',duration_seconds:0},
+    {...sample,id:2,media_type:'voice_message',duration_seconds:250},
+    {...sample,id:3,media_type:'voice_message',text:'другой текст',forwarded_from:'X'}])
+  const s=analyze(rows,options)
+  assert.equal(s.totals.known,2)
+  assert.equal(s.totals.voice,3)
+  assert.equal(s.maxVoice,250)
+  assert.equal(s.totals.voiceDay,250)
+  assert.deepEqual(s.phrases,[['добрый день',2]])
+  const hidden=analyze(rows,{...options,words:false})
+  assert.equal(hidden.people[0].phrase,'')
+  assert.equal(hidden.words.length,0)
+})

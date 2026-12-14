@@ -10,10 +10,10 @@ export function demo(o:Options){
     if(day%47===0||day===104||day===201||day===38)continue
     const n=day===225?286:Math.floor(6+r()*r()*(day>185&&day<248?205:115))
     for(let i=0;i<n;i++){
-      const hour=Math.floor((22+Math.floor((r()+r()-1)*6)+24)%24)
+      const hour=day===225&&i<56?21:r()<.25?Math.floor(r()*24):Math.floor((22+Math.floor((r()+r()-1)*6)+24)%24)
       const name=r()<.53?'Саша':'Женя'
       const media=r()<.32?['voice_message','voice_message','sticker','sticker','photo','video_message','video_file','animation'][Math.floor(r()*8)]:undefined
-      messages.push({id:String(messages.length),name,author:name,media,time:Date.UTC(2026,0,1+day,hour,Math.floor(r()*60),Math.floor(r()*60)),
+      messages.push({id:String(messages.length),name,author:name,media,time:Date.UTC(2026,0,1+day,hour,day===225&&i<56?Math.floor(r()*10):Math.floor(r()*60),Math.floor(r()*60)),
         text:media?'':phrases[Math.floor(r()*phrases.length)],seconds:media==='voice_message'?Math.floor(3+r()*52):undefined,
         emoji:media==='sticker'?['😭','❤️','🔥','🫶','😂'][Math.floor(r()*5)]:undefined,reply:r()<.25,forwarded:r()<.03})
     }
