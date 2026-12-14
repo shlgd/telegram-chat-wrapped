@@ -1,0 +1,155 @@
+import {BlobReader, ZipReader, configure} from '@zip.js/zip.js'
+import {InputError, jsonChats, parseHtml, parseJson, type Message} from './parse'
+configure({useWebWorkers:false})
+type Entry = {path:string,size:number,read:()=>Promise<string>}
+type Group = {name:string, read:()=>Promise<Message[]>}
+export type Selection = {groups:Group[],close:()=>Promise<void>}
+export class NeedPassword extends InputError {}
+const enc=new TextEncoder()
+const dec=new TextDecoder('utf-8',{fatal:true})
+const limit=200*1024*1024
+const oversize='Слишком много данных. Выберите один чат или ограничьте даты при экспорте.'
+const broken='Архив повреждён или неполный. Выберите папку экспорта целиком, вместе с data.'
+const base=(path:string)=>path.split('/').pop()!
+const dir=(path:string)=>path.slice(0,path.lastIndexOf('/')+1)
+const hex=(s:string)=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16))
+const b64=(s:string)=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
+const join=(...parts:Uint8Array[])=>{
+  const out=new Uint8Array(parts.reduce((n,x)=>n+x.length,0))
+  let p=0
+  for(const a of parts){out.set(a,p);p+=a.length}
+  return out
+}
+function size(n:number){
+  if(!Number.isSafeInteger(n)||n<0||n>limit)throw new InputError(oversize)
+}
+function relevant(path:string){
+  return !/(^|\/)__MACOSX\/|(^|\/)\./.test(path)&&
+    /(?:^|\/)(?:messages\d*\.html?|result\.json|Telegram Export\.html|data\/[0-9a-f]{2}\/[0-9a-f]{16}\.\d+\.js)$/i.test(path)
+}
+
+// Telegram for macOS stores a TGX1 index and authenticated file chunks.
+// Treat the viewer's script wrappers as text. Never execute exported code.
+async function openTgx(viewer:Entry,files:Entry[],password?:string):Promise<Entry[]>{
+  const path=dir(viewer.path)+'data/'
+  const chunks=new Map(files.filter(f=>f.path.startsWith(path)).map(f=>[f.path.slice(path.length),f]))
+  if(!chunks.size)throw new InputError(broken)
+  if(!password)throw new NeedPassword('Введите пароль, который Telegram показал при экспорте.')
+  if(!globalThis.crypto?.subtle)throw new InputError('Для зашифрованного экспорта откройте сервис по HTTPS или на localhost.')
+  const html=await viewer.read()
+  const raw=html.match(/<script[^>]+\bid=["']tgx-config["'][^>]*>([^<]+)<\/script>/i)?.[1]
+  if(!raw) throw new InputError('Этот формат Telegram Export.html пока не поддерживается.')
+  const cfg=JSON.parse(raw), k=cfg.kdf
+  if(cfg.format!==1||!k||!Number.isInteger(k.iterations)||k.iterations<1||k.iterations>5000000||
+    !/^[a-f0-9]{32}$/.test(cfg.export)||!/^[a-f0-9]{64}$/.test(k.check))throw new InputError(broken)
+  const crypto=globalThis.crypto.subtle
+  const hash='SHA-256', algorithm={name:'HMAC',hash}
+  const id=hex(cfg.export)
+  const baseKey=await crypto.importKey('raw',enc.encode(password.normalize('NFC')),'PBKDF2',false,['deriveBits'])
+  const bytes=await crypto.deriveBits({name:'PBKDF2',salt:b64(k.salt),iterations:k.iterations,hash},baseKey,256)
+  const master=await crypto.importKey('raw',bytes,algorithm,false,['sign'])
+  new Uint8Array(bytes).fill(0)
+  const expand=(label:string)=>crypto.sign('HMAC',master,enc.encode('TGX1 '+label+' key\x01'))
+  const mac=await crypto.importKey('raw',await expand('authentication'),algorithm,false,['verify'])
+  const valid=await crypto.verify('HMAC',mac,hex(k.check),join(enc.encode('TGX1 password check'),id))
+  if(!valid)throw new NeedPassword('Пароль не подошёл. Проверьте раскладку и скопируйте пароль именно от этого экспорта.')
+  const aes=await crypto.importKey('raw',await expand('encryption'),'AES-CTR',false,['decrypt'])
+  async function unpack(fileId:string,count:number,expected?:number){
+    if(!/^[a-f0-9]{16}$/.test(fileId)||!Number.isInteger(count)||count<=0||count>chunks.size)throw new InputError(broken)
+    const parts:Uint8Array[]=[]
+    let total=0
+    for(let i=0;i<count;i++){
+      const part=chunks.get(fileId.slice(0,2)+'/'+fileId+'.'+i+'.js')
+      if(!part)throw new InputError(broken)
+      const content=await part.read()
+      const m=/^\s*tgx\(\s*"([a-f0-9]+)"\s*,\s*(\d+)\s*,\s*"([A-Za-z0-9+/=]+)"\s*\);?\s*$/.exec(content)
+      if(!m||m[1]!==fileId||Number(m[2])!==i)throw new InputError(broken)
+      const b=b64(m[3])
+      const tail=new Uint8Array(5)
+      new DataView(tail.buffer).setUint32(0,i)
+      tail[4]=Number(i===count-1)
+      const signed=join(enc.encode('TGX1'),id,hex(fileId),tail,b.subarray(0,-32))
+      if(b.length<48||!await crypto.verify('HMAC',mac,b.subarray(-32),signed))throw new InputError(broken)
+      const plaintext=await crypto.decrypt({name:'AES-CTR',counter:b.slice(0,16),length:64},aes,b.slice(16,-32))
+      total+=plaintext.byteLength
+      size(total)
+      parts.push(new Uint8Array(plaintext))
+    }
+    if(expected!==undefined&&expected!==total)throw new InputError(broken)
+    return dec.decode(join(...parts))
+  }
+  const index=JSON.parse(await unpack(cfg.index.id,cfg.index.chunks))
+  if(index.v!==1||!Array.isArray(index.files))throw new InputError(broken)
+  return index.files.filter((row:any)=>relevant(row[0])).map(([path,id,size,n]:[string,string,number,number])=>({
+    path,size,read:()=>unpack(id,n,size)
+  }))
+}
+
+async function groupsFrom(files:Entry[],password?:string):Promise<Group[]>{
+  const viewers=files.filter(f=>/^Telegram Export\.html$/i.test(base(f.path)))
+  if(viewers.length>1)throw new InputError('Выберите только одну папку Telegram Export.')
+  if(viewers.length)files=await openTgx(viewers[0],files,password)
+  const json=files.filter(f=>/\.json$/i.test(f.path))
+  const pages=files.filter(f=>/^messages\d*\.html?$/i.test(base(f.path)))
+  if(!pages.length&&files.length===1&&/\.html?$/i.test(files[0].path))pages.push(files[0])
+  if(json.length>1)throw new InputError('Выберите один result.json.')
+  if(json.length){
+    size(json[0].size)
+    const data=JSON.parse((await json[0].read()).replace(/^\uFEFF/,''))
+    const chats=jsonChats(data)
+    if(!chats.length)throw new InputError('В JSON нет истории сообщений. Выберите result.json из экспорта Telegram.')
+    return chats.map(c=>({name:c.name,read:async()=>parseJson(c.messages)}))
+  }
+  if(!pages.length)throw new InputError('Не вижу сообщений. Выберите result.json, messages.html, папку экспорта или ZIP с ней.')
+  const dirs=[...new Set(pages.map(f=>dir(f.path)))]
+  return dirs.map(folder=>({
+    name:folder.split('/').at(-2)||'Диалог',
+    async read(){
+      const number=(f:Entry)=>Number(base(f.path).match(/(\d+)\.html?$/i)?.[1]||1)
+      const selected=pages.filter(f=>dir(f.path)===folder).sort((a,b)=>number(a)-number(b))
+      size(selected.reduce((n,f)=>n+f.size,0))
+      const rows:Message[]=[]
+      for(const [index,file] of selected.entries()){
+        const text=await file.read()
+        if(text.includes('id="tgx-config"'))throw new InputError(broken)
+        if(number(file)!==index+1||index===selected.length-1&&new RegExp('href=["\'](?:\\./)?messages'+(index+2)+'\\.html','i').test(text))
+          throw new InputError('Похоже, не хватает страниц. Выберите всю папку или все файлы messages*.html вместе.')
+        for(const row of parseHtml(text,rows.at(-1)))rows.push(row)
+      }
+      return rows
+    }
+  }))
+}
+export async function inspect(files:File[],password?:string):Promise<Selection>{
+  const zipFiles=files.filter(f=>/\.zip$/i.test(f.name)&&!f.webkitRelativePath)
+  if(zipFiles.length&&files.length!==1)throw new InputError('Откройте один ZIP или выберите папку.')
+  const zip=zipFiles.length?new ZipReader(new BlobReader(zipFiles[0])):null
+  const close=async()=>{await zip?.close()}
+  try{
+    const entries:Entry[]=[]
+    if(zip){
+      for await(const e of zip.getEntriesGenerator()){
+        if(e.directory||!relevant(e.filename))continue
+        entries.push({path:e.filename,size:e.uncompressedSize,async read(){
+          size(e.uncompressedSize)
+          if(e.encrypted&&!password)throw new NeedPassword('Введите пароль ZIP.')
+          try{
+            const out=await e.arrayBuffer({password,checkSignature:true,onprogress(n){size(n)}})
+            return dec.decode(out)
+          }catch(err){
+            if(err instanceof InputError)throw err
+            if(e.encrypted)throw new NeedPassword('Не удалось открыть ZIP. Проверьте пароль или распакуйте архив на устройстве.')
+            throw new InputError('Не удалось прочитать ZIP. Распакуйте его и выберите папку.')
+          }
+        }})
+      }
+    }else{
+      for(const f of files){
+        const path=f.webkitRelativePath||f.name
+        if(relevant(path)||files.length===1&&/\.(?:json|html?)$/i.test(f.name))
+          entries.push({path,size:f.size,read(){size(f.size);return f.text()}})
+      }
+    }
+    return {groups:await groupsFrom(entries,password),close}
+  }catch(err){await close();throw err}
+}

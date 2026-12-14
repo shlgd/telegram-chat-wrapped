@@ -1,0 +1,26 @@
+{
+  "name": "telegram-chat-wrapped",
+  "version": "1.0.0",
+  "description": "Независимый проект для тех, кто хочет посмотреть на свой год в переписке Telegram. Цель — превратить экспорт одного диалога в короткую историю для двух участников, с возможностью сохранить карточки.",
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource-variable/unbounded": "^5.3.1",
+    "@zip.js/zip.js": "^2.27.0",
+    "htmlparser2": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}
