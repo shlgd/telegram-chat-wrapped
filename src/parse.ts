@@ -1,5 +1,6 @@
 import { Parser } from 'htmlparser2'
 
+export interface StickerFile {file:Blob,preview?:Blob}
 export interface Message {
   id: string
   time: number
@@ -9,6 +10,9 @@ export interface Message {
   media?: string
   seconds?: number
   emoji?: string
+  stickerPath?: string
+  stickerThumb?: string
+  sticker?: StickerFile
   reply?: boolean
   forwarded?: boolean
 }
@@ -64,6 +68,7 @@ export function parseJson(messages:any[]):Message[]{
       text:clean(text), media:m.media_type||(m.photo?'photo':m.file?'file':undefined),
       reply:m.reply_to_message_id!=null,
       seconds:typeof m.duration_seconds==='number'&&m.duration_seconds>=0?m.duration_seconds:undefined,
+      ...(m.media_type==='sticker'&&typeof m.file==='string'?{stickerPath:m.file,stickerThumb:typeof m.thumbnail==='string'?m.thumbnail:undefined}:{}),
       emoji:typeof m.sticker_emoji==='string'?m.sticker_emoji:undefined,
       forwarded:!!(m.forwarded_from||m.forwarded_from_id)})
   }
@@ -106,9 +111,14 @@ export function parseHtml(html:string,previous?:Message):Message[]{
         color=classes.find(x=>/^userpic\d+$/.test(x))||''
         if(tag==='img'&&a.src)row.author=a.src.match(/author_(-?\d+)\./)?.[1]||''
       }
-      if(tag==='img'&&is('sticker'))row.media='sticker'
+      if(is('sticker')||is('sticker_wrap')){
+        row.media='sticker'
+        if(a.href||a.src)row.stickerPath??=a.href||a.src
+        if(a.poster)row.stickerThumb=a.poster
+      }
       if(tag==='audio'&&a.src?.includes('voice_messages/'))row.media='voice_message'
-      if(a.href?.startsWith('stickers/'))row.media='sticker'
+      if(a.href?.startsWith('stickers/')){row.media='sticker';row.stickerPath=a.href}
+      if(row.media==='sticker'&&a.src&&a.src!==row.stickerPath)row.stickerThumb=a.src
       if(a.href?.startsWith('round_video_messages/'))row.media='video_message'
       if(a.href?.startsWith('voice_messages/'))row.media='voice_message'
       if(tag==='img'&&a.src?.startsWith('photos/')&&!is('userpic')&&!row.media)row.media='photo'

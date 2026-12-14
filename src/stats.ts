@@ -1,4 +1,4 @@
-import {InputError, type Message} from './parse'
+import {InputError, type Message, type StickerFile} from './parse'
 export type Options={year:number, includeForwarded:boolean, words:boolean, quotes:boolean}
 export const DAY=86400000
 export const yearOf=(m:Message)=>new Date(m.time).getUTCFullYear()
@@ -84,6 +84,8 @@ export function analyze(all:Message[],o:Options){
   const people=new Map<string,Person>(),totals=participant('Все')
   const days=new Map<number,number>(),months=Array<number>(12).fill(0),hours=Array<number>(24).fill(0)
   const week=Array<number>(7*24).fill(0),laughMonths=Array<number>(12).fill(0)
+  const images=new Map<StickerFile,number>()
+  let stickerFiles=0
   const stickers=new Map<string,number>(),words=new Map<string,number>(),phrases=new Map<string,number>(),emojis=new Map<string,number>()
   const byPhrase=new Map<string,Map<string,number>>(),byEmoji=new Map<string,Map<string,number>>()
   let previous:Message|undefined,windowStart=0,burst=0,burstTime=0,burstAt=0
@@ -118,6 +120,7 @@ export function analyze(all:Message[],o:Options){
       lastDay=day
     }
     increment(days,day)
+    if(m.media==='sticker'&&m.sticker){increment(images,m.sticker);stickerFiles++}
     if(m.emoji&&m.media==='sticker')increment(stickers,m.emoji)
     if(m.media==='voice_message')maxVoice=Math.max(maxVoice,m.seconds||0)
     if(!m.text||m.forwarded)continue
@@ -170,6 +173,7 @@ export function analyze(all:Message[],o:Options){
   return {year:o.year,burst,burstTime,burstAuthors,forwarded,totals,people:ranked.map(x=>x[1]),
     first:rows[0].time,last:rows.at(-1)!.time,days:days.size,streak,runEnd:runEnd*DAY,
     peak:peak*DAY,peakDays:[...days.values()].filter(v=>v===count).length,count,hours,months,week,laughMonths,maxVoice,stickerTop:top(stickers),words:vocabulary,bySpeaker,
+    stickerImages:top(images,3),stickerFiles,stickerKinds:images.size,
     phrases:top(phrases).filter(([,n])=>n>1),emoji:top(emojis),quotes,
     hour:hours.indexOf(Math.max(...hours)),month:months.indexOf(Math.max(...months))}
 }

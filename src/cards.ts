@@ -1,6 +1,8 @@
 import {hms,clock,date,DAY,num,plural,seconds,type Stats} from './stats'
+import type {StickerArt} from './sticker-art'
 export type Style = 'pop'|'night'|'mono'
 export type Card={
+  art?:StickerArt[]
   title:string,body:string,number:string,caption:string,period?:string,
   type:'cover'|'duo'|'chart'|'voice'|'list'|'sticker'|'star'|'quote'|'final'|'compare'|'burst'|'cloud'|'week'|'laugh'|'dictionary'|'peak',
   values?:number[],labels?:string[],rows?:[string,string][],quotes?:string[],unit?:string, pairs?:[string,string,string][],names?:string[]
@@ -31,7 +33,7 @@ function laughterCard(s:Stats):Card{
   return {type:'laugh',title:'Смех в чате',caption:msg(s.totals.laughs)+' со смехом',number:num(s.totals.laughs),
     values,body:peak,unit:'«Хаха», «ахах», «хехе», 😂 или 🤣'}
 }
-export function cards(s:Stats, anonymous:boolean,allExamples=false):Card[]{
+export function cards(s:Stats, anonymous:boolean,allExamples=false,art:StickerArt[]=[]):Card[]{
   const t=s.totals, both=s.people.slice(0,2), year=s.year?String(s.year):String(new Date(s.first).getUTCFullYear())+'–'+new Date(s.last).getUTCFullYear()
   const names=both.map((p,i)=>anonymous?'Участник '+(i+1):shortName(p.name.split(' ')[0]))
   if(names[0]===names[1]){names[0]+=' 1';names[1]+=' 2'}
@@ -92,7 +94,15 @@ export function cards(s:Stats, anonymous:boolean,allExamples=false):Card[]{
     compare('Кому микрофон?',[
       ['Голосовых',num(a.voice),num(b.voice)],['Всего · ч : мин : с',duration(a),duration(b)],['Рекорд · ч : мин : с',longest(a),longest(b)]],note)
   }
-  if(t.stickers)push({title:'Вместо тысячи слов',number:num(t.stickers),caption:plural(t.stickers,'стикер','стикера','стикеров'),body:s.stickerTop.length?'Эмодзи самых частых стикеров. Один эмодзи может быть у разных картинок.':'Вложения остались за кадром. Количество видно по отметкам в чате.',type:'sticker',labels:s.stickerTop.map(([x])=>x)})
+  if(t.stickers){
+    const body=art.length?
+      s.stickerFiles<t.stickers?'Картинки есть у '+num(s.stickerFiles)+' из '+num(t.stickers)+' отправок.':
+      'Разных стикеров в чате — '+num(s.stickerKinds)+'.':
+      s.stickerTop.length?'Эмодзи самых частых стикеров. Один эмодзи может быть у разных картинок.':
+      'Столько раз вы отправляли друг другу стикеры.'
+    push({title:'Вместо тысячи слов',number:num(t.stickers),caption:plural(t.stickers,'стикер','стикера','стикеров'),body,type:'sticker',art,
+      labels:art.length?art.map(({count})=>num(count)+' '+times(count)):s.stickerTop.map(([x])=>x)})
+  }
   if(both.length===2&&t.stickers+t.photos+t.rounds){
     const [a,b]=both
     compare(t.stickers?'Кто шлёт стикеры?':'Фото и кружочки',[['Стикеров',num(a.stickers),num(b.stickers)],['Кружочков',num(a.rounds),num(b.rounds)],['Фотографий',num(a.photos),num(b.photos)]],
@@ -408,6 +418,26 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
     cover(c,page.number,bg,fg,a,b,false)
     label(c,page.caption,540,1480,76,fg)
     label(c,page.body,540,1600,44,fg,895,text,600)
+  }else if(type==='sticker'&&page.art?.length){
+    const art=page.art
+    label(c,page.title,540,297,74,fg,936)
+    label(c,page.number,540,546,197,fg,921)
+    label(c,page.caption,540,702,63,fg,900,text)
+    const spots=art.length===3?[[540,995,335],[205,1180,268],[875,1180,268]]:
+      art.length===2?[[305,1080,356],[775,1080,356]]:[[540,1070,471]]
+    for(const [j,item] of art.entries()){
+      const [x,y,size]=spots[j]
+      const color=style==='mono'?(j%2?b:a):[yellow,lilac,green][j]
+      star(c,x,y,size*.68,color===bg?milk:color,16,.85,.05*j)
+      c.save();c.translate(x,y);c.rotate([-.052,-.12,.1][j])
+      if(c.roundRect){c.beginPath();c.roundRect(-size/2,-size/2,size,size,36);c.clip()}
+      c.drawImage(item.canvas,-size/2,-size/2,size,size)
+      c.restore()
+      const cy=y+size*.57
+      rect(c,x-126,cy-43,252,86,43,fg)
+      label(c,labels[j],x,cy+2,46,bg,218,text,800)
+    }
+    wrap(c,page.body,1580,46,fg,915,text,600)
   }else if(type==='peak'){
     label(c,page.title,540,290,77,fg,936)
     const top=style==='mono'?'#a5c4ff':style==='night'?lilac:orange

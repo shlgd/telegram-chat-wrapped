@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src blob:; worker-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Узнайте, как прошёл ваш год в Telegram. Сравните сообщения, голосовые и стикеры без отправки переписки на сервер.">
   <meta name="theme-color" content="#faf9f5">
   <link rel="icon" href="./mark.svg">
@@ -55,13 +55,13 @@
               <button class="shot" aria-label="Увеличить снимок меню"><img src="./guide/menu.png" alt="Кнопка с тремя точками в правой части шапки чата"></button>
               <p>Понадобится один обычный облачный диалог. Выгружать все данные аккаунта не нужно.</p>
             </article>
-            <article><h3>2. С 1 января</h3><p>Нажмите на дату внизу окна. Выберите <b>1 января <span class="yearNow">2026</span>, 00:00</b> и конец периода «Сегодня». Поменяйте формат на JSON. Снимите все галочки с вложений и нажмите «Экспортировать».</p>
+            <article><h3>2. С 1 января</h3><p>Нажмите на дату внизу окна. Выберите <b>1 января <span class="yearNow">2026</span>, 00:00</b> и конец периода «Сегодня». Выберите JSON. Для карточки с картинками оставьте галочку <b>«Стикеры»</b>. Для лёгкой выгрузки отключите все вложения. Нажмите «Экспортировать».</p>
               <button class="shot" aria-label="Увеличить настройки экспорта"><img src="./guide/settings.png" alt="Формат JSON, строка с датами и кнопка «Экспортировать» под списком вложений"></button>
               <small>На снимке показано, где находятся настройки. Даты и галочки измените по инструкции выше.</small>
             </article>
-            <article><h3>3. Откройте результат</h3><p>Нажмите «Показать данные» и выберите здесь <b>result.json</b>. Для HTML выберите папку со всеми страницами. ZIP, RAR и 7z можно перетащить прямо на сайт.</p>
-              <div class="tree"><b>Вариант JSON</b><span>└─ result.json</span><b>Вариант HTML</b><span>├─ messages.html<br>└─ messages2.html …</span></div>
-              <button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button>
+            <article><h3>3. Откройте результат</h3><p>Нажмите «Показать данные». Для статистики хватит <b>result.json</b>. Для стикеров или многостраничного HTML выберите <b>папку целиком</b> или архив с ней.</p>
+              <div class="tree"><b>Папка со стикерами</b><span>├─ result.json<br>└─ stickers/</span><b>Вариант HTML</b><span>├─ messages.html<br>├─ messages2.html …<br>└─ stickers/</span></div>
+              <button class="primary chooseFolder"><svg><use href="#folder"/></svg>Выбрать папку</button>
             </article>
           </div>
           <div id="mac" class="steps" hidden>
@@ -70,10 +70,10 @@
               <small>Если в окне можно выбрать JSON, используйте вкладку Telegram Desktop.</small>
             </article>
             <article><h3>2. Даты и вложения</h3>
-              <p>В <b>From</b> поставьте <b>1 января <span class="yearNow">2026</span></b>, в <b>To</b> оставьте <b>Present</b>. Отключите <b>Media</b> до 0/7. Выберите папку в Folder и нажмите Export.</p>
+              <p>В <b>From</b> поставьте <b>1 января <span class="yearNow">2026</span></b>, в <b>To</b> оставьте <b>Present</b>. В <b>Media</b> оставьте только <b>Stickers</b> (1/7), чтобы увидеть картинки. Для одних цифр отключите всё (0/7). Выберите папку в Folder и нажмите Export.</p>
               <div class="macUI" aria-label="Пример настроек экспорта Telegram для macOS">
                 <div class="macTitle">Export Chat</div>
-                <div class="macRow"><span>Media <em>0/7 ﹀</em></span><i></i></div>
+                <button class="macRow" id="macMedia" role="switch" aria-checked="true" aria-label="Включить стикеры в примере"><span>Media <em id="macMediaLabel">1/7 · Stickers</em></span><i></i></button>
                 <div class="macSection">DATE RANGE</div>
                 <div class="range"><div class="macRow"><span>From</span><strong>Jan 1, <span class="yearNow">2026</span> ›</strong></div><div class="macRow"><span>To</span><em>Present ›</em></div></div>
                 <div class="macSection">SAVE TO</div>
@@ -81,10 +81,10 @@
                 <button class="macRow" id="encrypt" role="switch" aria-checked="false"><span>Encrypt Export</span><i></i></button>
                 <div class="macExport">Export</div>
               </div>
-              <small>Это схема. Переключите Encrypt Export в примере, чтобы увидеть нужный способ импорта.</small>
+              <small>Это пример. Переключайте Media и Encrypt Export, чтобы увидеть состав папки.</small>
             </article>
             <article><h3>3. Папка целиком</h3>
-              <div id="plainFolder"><p>Если <b>Encrypt Export</b> выключен, пароль не нужен. Когда Telegram закончит, откройте папку в Finder и выберите её здесь.</p><div class="tree"><b>Telegram Export</b><span>├─ messages.html<br>├─ messages2.html<br>└─ …</span></div></div>
+              <div id="plainFolder"><p>Если <b>Encrypt Export</b> выключен, пароль не нужен. Когда Telegram закончит, откройте папку в Finder и выберите её здесь.</p><div class="tree"><b>Telegram Export</b><span>├─ messages.html<br>├─ messages2.html<br>└─ <span id="macFiles">stickers/</span></span></div></div>
               <div id="secureFolder" hidden><p>Если <b>Encrypt Export</b> включён, скопируйте пароль при старте. Дождитесь окончания и нажмите <b>Show in Finder</b>. Выберите всю папку, затем введите пароль экспорта здесь.</p><div class="tree"><b>Telegram Export</b><span>├─ Telegram Export.html<br>└─ data/</span></div></div>
               <button class="primary chooseFolder"><svg><use href="#folder"/></svg>Выбрать папку</button>
               <p>Не выбирайте один Telegram Export.html. Зашифрованные сообщения лежат в data. Не передавайте пароль другим людям.</p>
@@ -92,10 +92,14 @@
           </div>
           <div id="phone" class="steps" hidden>
             <article><h3>1. Начните на компьютере</h3><p>В Telegram на iPhone, Android и в веб-версии стандартной выгрузки одного чата может не быть. Откройте <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a> на компьютере и войдите в свой аккаунт.</p></article>
-            <article><h3>2. Выберите период</h3><p>В чате нажмите <b>⋮ → Экспорт истории чата</b>. Укажите период с <b>1 января <span class="yearNow">2026</span></b> по сегодня. Выберите JSON без вложений. На Mac можно воспользоваться инструкцией для macOS.</p></article>
-            <article><h3>3. Перенесите файл</h3><p>Передайте на свой телефон result.json или ZIP с целой папкой. Например, через AirDrop. Сохраните файл на устройстве, откройте эту страницу и выберите его.</p><button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button></article>
+            <article><h3>2. Выберите период</h3><p>В чате нажмите <b>⋮ → Экспорт истории чата</b>. Укажите период с <b>1 января <span class="yearNow">2026</span></b> по сегодня. Выберите JSON. Для картинок оставьте галочку «Стикеры», остальные вложения отключите. На Mac можно воспользоваться инструкцией для macOS.</p></article>
+            <article><h3>3. Перенесите файл</h3><p>Для картинок передайте на телефон ZIP со всей папкой. Для статистики достаточно result.json. Например, через AirDrop. Сохраните файл на устройстве, откройте эту страницу и выберите его.</p><button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button></article>
           </div>
           <small id="credit">Снимки Telegram Desktop из <a href="https://github.com/TrueConf/telegram-trueconf-migration/blob/main/README-ru.md" target="_blank" rel="noopener">руководства TrueConf</a>. Названия пунктов зависят от версии приложения.</small>
+          <details><summary>Как увидеть свои стикеры?</summary>
+            <p>Включите стикеры при экспорте и откройте здесь всю папку или архив с ней. В отчёте нажмите <b>«Стикеры»</b> рядом с картой слов. На карточке «Вместо тысячи слов» будут до трёх самых частых картинок с числом отправок. Для анимированных стикеров берём один кадр или миниатюру.</p>
+            <p>В одном result.json или messages.html самих картинок нет. В этом случае покажем количество и доступные эмодзи. Докачивать файлы из Telegram сервис не будет. Скрыть картинки перед публикацией можно в «Настроить итоги».</p>
+          </details>
           <details><summary>Что выбрать, если есть и JSON, и HTML?</summary>
             <p>Если даты одинаковые, выберите <b>result.json</b>. В нём есть идентификаторы участников, даже если у них совпадают имена. Нужна только одна копия переписки. Если выберете обе, сервис предложит открыть одну из них.</p>
             <p>Для HTML подойдёт папка со всеми страницами или архив с ней. Если страница всего одна, откройте <b>messages.html</b>. Страницы одного чата сервис соберёт по порядку.</p>
@@ -140,6 +144,7 @@
         </select></label>
         <div class="shortcuts">
           <button id="wordMap" hidden>Карта слов</button>
+          <button id="stickerCard" hidden>Стикеры</button>
           <button id="sheets"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Быстрый экспорт</button>
           <button id="saveAll">Все в ZIP</button>
         </div>
@@ -153,6 +158,7 @@
         <div class="tableWrap"><table id="counts"></table></div>
         <details><summary>Как мы считали</summary>
           <p>«Режим чата» объединяет одинаковые часы по дням недели за весь выбранный период. Если максимумов несколько, отмечаем каждый. «Карта слов» показывает до семи частых слов, «Наш словарь» — сколько раз их написали участники.</p>
+          <p>Стикеры считаем по сообщениям. Одинаковые файлы объединяем по содержимому, даже если у них разные имена. Если загружена только часть файлов, частота картинок отражает только доступную часть.</p>
           <p>Смех оцениваем по «хаха», «ахах», «хехе», похожим написаниям и эмодзи 😂 и 🤣. Одно сообщение засчитываем один раз. Пересылки, аудио и реакции не учитываем. Если подходящих сообщений нет, карточка пропускается.</p>
           <p>Одна запись истории — одно сообщение. Служебные события и повторяющиеся идентификаторы исключены. Если авторов больше двух, в таблице отдельно показаны двое самых активных, а в сумме учтены все. В HTML без ID используем имя и цвет аватара, если он указан. При совпадении обоих признаков разные авторы могут объединиться.</p>
           <p>Дни и часы определяются по датам в выгрузке. Серия — дни подряд хотя бы с одним сообщением. В графике за несколько лет одноимённые месяцы складываются. Быстрый ответ — сообщение в течение 60 секунд после сообщения другого автора. Явный ответ — сообщение, которое Telegram связал с предыдущим через «Ответить».</p>
@@ -172,8 +178,9 @@
       <label><input id="forwarded" type="checkbox" checked>Учитывать пересланные</label>
       <label><input id="anonymous" type="checkbox">Скрыть имена авторов</label>
       <label><input id="words" type="checkbox" checked>Показать слова и частые фразы</label>
+      <label id="artOption" hidden><input id="stickerArt" type="checkbox" checked>Показать картинки стикеров</label>
       <label><input id="quotes" type="checkbox">Добавить две реплики дня</label>
-      <small>Имена могут встречаться и в тексте. Перед публикацией проверьте слова, фразы и цитаты или отключите их.</small>
+      <small>Имена могут встречаться и в тексте. Перед публикацией проверьте стикеры, слова, фразы и цитаты или отключите их.</small>
       <button class="primary">Применить</button>
     </form>
   </dialog>

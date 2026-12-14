@@ -6,6 +6,7 @@ import {BlobReader,BlobWriter,ZipWriter,configure} from '@zip.js/zip.js'
 import {cards,draw,fonts,hero,shortName,type Card,type Style} from './cards'
 import {date,num,seconds,type Stats,type Options} from './stats'
 import {demo} from './demo'
+import {renderStickers} from './sticker-art'
 import {pathOf,sources} from './sources'
 import {storyMovie,storySeconds,VideoUnavailable} from './story'
 configure({useWebWorkers:false})
@@ -74,6 +75,12 @@ document.querySelectorAll<HTMLButtonElement>('[data-guide]').forEach(b=>b.onclic
 document.querySelectorAll('.yearNow').forEach(e=>e.textContent=String(new Date().getFullYear()))
 const tab=/iPhone|Android|iPad/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform)?'phone':/Mac/.test(navigator.platform)?'mac':'desktop'
 document.querySelector<HTMLButtonElement>('[data-guide='+tab+']')!.click()
+btn('macMedia').onclick=()=>{
+  const active=btn('macMedia').getAttribute('aria-checked')!=='true'
+  btn('macMedia').setAttribute('aria-checked',String(active))
+  $('macMediaLabel').textContent=active?'1/7 · Stickers':'0/7'
+  $('macFiles').textContent=active?'stickers/':'…'
+}
 btn('encrypt').onclick=()=>{
   const active=btn('encrypt').getAttribute('aria-checked')!=='true'
   btn('encrypt').setAttribute('aria-checked',String(active))
@@ -82,7 +89,7 @@ btn('encrypt').onclick=()=>{
 const pick=()=>input('files').click(),folder=()=>input('directory').click()
 btn('filesBtn').onclick=pick;btn('folderBtn').onclick=folder
 document.querySelectorAll<HTMLButtonElement>('.pick').forEach(b=>b.onclick=pick)
-document.querySelector<HTMLButtonElement>('.chooseFolder')!.onclick=folder
+document.querySelectorAll<HTMLButtonElement>('.chooseFolder').forEach(b=>b.onclick=folder)
 for(const id of ['directory','files']){
   input(id).onchange=()=>{
     const files=Array.from(input(id).files||[])
@@ -163,8 +170,8 @@ function openSource(files:File[]){
       selected=[];skipped=data.skipped;sourceFormat=data.format;setup(data.years);calculate()
     }else if(data.kind==='result'){
       const request=pending!
-      pending=undefined
-      dismiss();void result(data.stats,request.options,request.anonymous)
+      if(data.stats.stickerImages.length)busy('Готовим стикеры')
+      void result(data.stats,request.options,request.anonymous,request.id)
     }else{
       pending=undefined
       if(data.step!=='analyze')stop()
@@ -226,12 +233,19 @@ btn('restart').onclick=()=>{
   history.replaceState(null,'',location.pathname+location.search)
   location.reload()
 }
-async function result(data:Stats,next=options,hide=anonymous){
+async function result(data:Stats,next=options,hide=anonymous,requestId?:number){
   await ready
+  const art=input('stickerArt').checked?await renderStickers(data.stickerImages||[]):[]
+  if(requestId!=null){
+    if(requestId!==pending?.id)return
+    pending=undefined;dismiss()
+  }
   const title=deck[position]?.title
   const newYear=options.year!==next.year
   options=next;anonymous=hide
-  stats=data;deck=cards(data,anonymous,allExamples)
+  stats=data;deck=cards(data,anonymous,allExamples,art)
+  $('artOption').hidden=!data.stickerImages?.length
+  btn('stickerCard').hidden=!data.totals.stickers
   btn('wordMap').hidden=options.words&&!deck.some(card=>card.type==='cloud')
   $('movieLabel').textContent='MP4 · '+storySeconds(deck.length)+' с'
   const retained=deck.findIndex(c=>c.title===title)
@@ -305,6 +319,12 @@ function openMap(){
   $('player').scrollIntoView({block:'center',behavior:'instant'})
 }
 btn('wordMap').onclick=openMap
+btn('stickerCard').onclick=()=>{
+  const index=deck.findIndex(c=>c.type==='sticker')
+  if(index<0)return
+  show(index)
+  $('player').scrollIntoView({block:'center',behavior:'instant'})
+}
 function show(index:number){
   position=(index+deck.length)%deck.length
   draw(story,deck,position,style,isDemo)
