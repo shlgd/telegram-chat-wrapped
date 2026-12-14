@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env*
+*.zip
+*.tgx
+*.bak
+*.key
+*password*
+result*.json
+messages*.html
+Telegram Export*
+ChatExport*
+DataExport*
+**/data/
+private/
+test-results/
+playwright-report/
