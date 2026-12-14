@@ -39,12 +39,26 @@ export function jsonChats(data:any):{name:string,messages:any[]}[]{
     name:clean(String(c.name||'Чат '+(i+1))).slice(0,140),messages:c.messages
   }))
 }
+// Telegram Desktop can use the same text tree inside a message, heading or
+// paragraph. Follow visible text only, never URL, callback or button payloads.
+function visibleText(value:any,depth=0):string{
+  if(depth>32||value==null)return ''
+  if(typeof value==='string')return value
+  if(Array.isArray(value))return value.map(v=>visibleText(v,depth+1)).join('')
+  return visibleText(value.text,depth+1)
+}
+function messageText(m:any){
+  const normal=visibleText(m.text)||visibleText(m.text_entities)
+  if(normal||!Array.isArray(m.rich_message?.blocks))return normal
+  return m.rich_message.blocks.filter((b:any)=>b?.type!=='button_row')
+    .map((b:any)=>visibleText(b?.text)).join(' ')
+}
 export function parseJson(messages:any[]):Message[]{
   const rows:Message[]=[]
   for(const [index,m] of messages.entries()){
     if(m?.type!=='message') continue
     const name=clean(String(m.from||'Без имени'))
-    const text=typeof m.text==='string'?m.text:Array.isArray(m.text)?m.text.map((x:any)=>typeof x==='string'?x:x?.text||'').join(''):''
+    const text=messageText(m)
     const time=wallTime(String(m.date||'')) || Number(m.date_unixtime)*1000
     rows.push({id:String(m.id??'row'+index),time,name,author:String(m.from_id||name),
       text:clean(text), media:m.media_type||(m.photo?'photo':m.file?'file':undefined),
@@ -60,7 +74,7 @@ export function parseJson(messages:any[]):Message[]{
 export function parseHtml(html:string,previous?:Message):Message[]{
   const rows:Message[]=[]
   let depth=0, start=0, skip=0, field='', fieldDepth=0, last=previous
-  let row:Message|undefined, joined=false, title='',status=''
+  let row:Message|undefined, joined=false, title='',status='',color=''
   const parser=new Parser({
     onopentag(tag,a){
       depth++
@@ -69,25 +83,36 @@ export function parseHtml(html:string,previous?:Message):Message[]{
       const is=(name:string)=>classes.includes(name)
       if(!row){
         if(tag==='div'&&is('message')&&is('default')){
-          start=depth;title='';status=''
+          start=depth;title='';status='';color=''
           joined=is('joined')
           row={id:(a.id||'').replace(/^message/,''),time:NaN,name:'',author:'',text:''}
         }
         return
       }
-      if(tag==='script'||tag==='style'||is('reactions')||is('webpage_preview')||is('pull_left')&&is('userpic_wrap')&&depth>start+1){skip=depth;return}
-      if(is('forwarded_from')||is('forwarded')){row.forwarded=true;skip=depth;return}
+      if(tag==='script'||tag==='style'||is('reactions')||is('webpage_preview')||is('bot_buttons_table')||is('rich_button_row')){
+        skip=depth;return
+      }
+      // Desktop nests forwarded attachments and text inside .forwarded.body.
+      // Skip the attribution and inner avatar, but retain the message itself.
+      if(is('forwarded_from')||is('forwarded')){
+        row.forwarded=true
+        if(!is('body')){skip=depth;return}
+      }
+      if((row.forwarded&&is('from_name'))||(is('userpic_wrap')&&depth>start+1)){skip=depth;return}
       if(is('reply_to')){row.reply=true;skip=depth;return}
       if(is('date')&&a.title&&!row.time)row.time=wallTime(a.title.trim())
       if(is('media'))row.media=classes.find(x=>x.startsWith('media_'))?.slice(6)
-      if(tag==='img'&&is('userpic')&&a.src)row.author=a.src.match(/author_(-?\d+)\./)?.[1]||''
+      if(is('userpic')){
+        color=classes.find(x=>/^userpic\d+$/.test(x))||''
+        if(tag==='img'&&a.src)row.author=a.src.match(/author_(-?\d+)\./)?.[1]||''
+      }
       if(tag==='img'&&is('sticker'))row.media='sticker'
       if(tag==='audio'&&a.src?.includes('voice_messages/'))row.media='voice_message'
       if(a.href?.startsWith('stickers/'))row.media='sticker'
       if(a.href?.startsWith('round_video_messages/'))row.media='video_message'
       if(a.href?.startsWith('voice_messages/'))row.media='voice_message'
       if(tag==='img'&&a.src?.startsWith('photos/')&&!is('userpic')&&!row.media)row.media='photo'
-      if(tag==='br'&&field==='text')row.text+=' '
+      if((tag==='br'||is('rich_block'))&&field==='text')row.text+=' '
       if(!field&&tag==='div'){
         if(is('from_name')&&!row.name)field='name'
         else if(is('text'))field='text'
@@ -107,13 +132,15 @@ export function parseHtml(html:string,previous?:Message):Message[]{
       if(skip===depth)skip=0
       if(fieldDepth===depth)field=''
       if(row&&start===depth){
-        row.name=clean(row.name)||(joined&&last?.name)||'Без имени'
-        row.author=row.author||(joined&&last?.author)||row.name
+        row.name=clean(row.name).replace(/\s+(?:via|через)\s+@[\w]+$/iu,'')||(joined&&last?.name)||'Без имени'
+        // Desktop HTML can omit user IDs. The avatar colour helps separate
+        // namesakes, but is not unique. Prefer an explicit ID when present.
+        row.author=row.author||(joined&&last?.author)||(color?JSON.stringify([row.name,color]):row.name)
         row.text=clean(row.text)
         const label=clean(title)
         if(/^(?:sticker|стикер)(?:\s|$)/i.test(label)&&['photo','sticker',''].includes(row.media||'')){
           row.media='sticker'
-          row.emoji=label.split(' ').slice(1).join(' ')||clean(status).match(/^\p{Extended_Pictographic}\S*/u)?.[0]
+          row.emoji=label.split(' ').slice(1).join(' ')||clean(status).match(/^\p{Extended_Pictographic}[^\s,]*/u)?.[0]
         }
         if(/^(video message|видеосообщение)$/i.test(label))row.media='video_message'
         if(/^(voice message|голосовое сообщение)$/i.test(label))row.media='voice_message'

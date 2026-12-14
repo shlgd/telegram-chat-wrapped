@@ -4,6 +4,8 @@ dist/
 *.log
 .env*
 *.zip
+*.rar
+*.7z
 *.tgx
 *.bak
 *.key

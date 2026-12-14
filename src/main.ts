@@ -6,6 +6,7 @@ import {BlobReader,BlobWriter,ZipWriter,configure} from '@zip.js/zip.js'
 import {cards,draw,fonts,hero,type Card,type Style} from './cards'
 import {date,num,seconds,type Stats,type Options} from './stats'
 import {demo} from './demo'
+import {pathOf,sources} from './sources'
 configure({useWebWorkers:false})
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const input=(id:string)=>$<HTMLInputElement>(id)
@@ -18,6 +19,7 @@ const story=$<HTMLCanvasElement>('story'),year=$<HTMLSelectElement>('year')
 const ready=fonts().then(()=>hero($<HTMLCanvasElement>('hero')))
 let worker:Worker|undefined,selected:File[]=[],isDemo=false,stats:Stats|undefined
 let position=0,deck:Card[]=[],style:Style='pop',skipped=0,working=false
+let sourceFormat=''
 let options:Options={year:2026,words:true,quotes:false,includeForwarded:true},anonymous=false
 function pop(title:string,description='',...content:HTMLElement[]){
   body.replaceChildren()
@@ -108,7 +110,24 @@ window.ondrop=async e=>{
   }catch{pop('Папка не открылась','Нажмите «Папка» и выберите каталог экспорта.')}
 }
 function start(files:File[]){
-  stop();selected=files;isDemo=false;skipped=0
+  stop()
+  const choices=sources(files)
+  if(choices.length>1){
+    const list=element('div')
+    list.className='sources'
+    for(const choice of choices){
+      const b=element('button',choice.label)
+      b.onclick=()=>openSource(choice.files)
+      list.append(b)
+    }
+    pop('Какую выгрузку открыть?','Выберите одну, чтобы не посчитать сообщения дважды. Если это один и тот же чат, в JSON точнее указаны авторы.',list)
+    list.querySelector('button')!.focus()
+    return
+  }
+  openSource(files)
+}
+function openSource(files:File[]){
+  selected=files;isDemo=false;skipped=0
   worker=new LocalReader()
   worker.onerror=()=>{stop();pop('Не удалось прочитать файл','Попробуйте экспорт одного чата без вложений или другой браузер.')}
   worker.onmessage=({data})=>{
@@ -126,9 +145,9 @@ function start(files:File[]){
       data.names.forEach((s:string,i:number)=>select.add(new Option(s,String(i))))
       submit.className='primary';form.append(select,submit)
       form.onsubmit=e=>{e.preventDefault();busy('Читаем диалог');worker?.postMessage({action:'select',index:Number(select.value)})}
-      pop('Выберите чат','В выгрузке несколько диалогов.',form)
+      pop('Выберите чат','В выгрузке несколько диалогов или форматов. Посчитаем только выбранный.',form)
     }else if(data.kind==='years'){
-      selected=[];skipped=data.skipped;setup(data.years);calculate()
+      selected=[];skipped=data.skipped;sourceFormat=data.format;setup(data.years);calculate()
     }else if(data.kind==='result'){
       dismiss();void result(data.stats)
     }else{
@@ -142,7 +161,8 @@ function start(files:File[]){
 }
 function read(password?:string){
   busy('Читаем экспорт')
-  worker?.postMessage({action:'read',files:selected,password})
+  // A custom webkitRelativePath from a dropped folder is lost on cloning.
+  worker?.postMessage({action:'read',files:selected,paths:selected.map(pathOf),password})
 }
 function setup(years:number[]){
   year.replaceChildren()
@@ -172,7 +192,7 @@ function calculate(){
   worker?.postMessage({action:'analyze',options})
 }
 btn('coverBtn').onclick=btn('demo').onclick=()=>{
-  isDemo=true;skipped=0;setup([2026]);calculate()
+  isDemo=true;skipped=0;sourceFormat='';setup([2026]);calculate()
 }
 btn('restart').onclick=()=>{
   stop()
@@ -190,18 +210,20 @@ async function result(data:Stats){
   })
   $('notice').textContent=[isDemo?'Демо на вымышленных данных.':'',skipped?'Пропущено строк без даты или повторов — '+num(skipped)+'.':'',
     data.people.length>2?'Сравниваем двух самых активных. В сумме учтены все авторы.':'',
+    sourceFormat==='HTML'&&data.people.length>1&&data.people[0].name===data.people[1].name?'Имена совпадают. Для точного сравнения лучше выбрать JSON с ID участников.':'',
     !options.includeForwarded?'Исключено пересланных — '+num(data.forwarded)+'.':'',
     options.quotes&&!data.quotes.length?'Для цитат не нашлось подходящей пары реплик.':''].filter(Boolean).join(' ')
   table(data);show(Math.min(deck.length-1,position))
   window.scrollTo({top:0,behavior:'instant'})
 }
 function table(s:Stats){
-  $('dateRange').textContent=date(s.first,true)+' — '+date(s.last,true)+' · '+num(s.days)+' дн. с сообщениями'
+  $('dateRange').textContent=date(s.first,true)+' — '+date(s.last,true)+' · '+num(s.days)+' дн. с сообщениями'+(sourceFormat?' · '+sourceFormat:'')
   const table=$<HTMLTableElement>('counts')
   table.replaceChildren()
   const head=table.createTHead().insertRow()
   const participants=s.people.slice(0,2)
   const names=participants.map((p,i)=>anonymous?'Участник '+(i+1):p.name.slice(0,22))
+  if(names[0]===names[1]){names[0]+=' 1';names[1]+=' 2'}
   for(const name of ['Показатель',...names,'Всего']){
     const th=element('th',name);th.scope='col';head.append(th)
   }

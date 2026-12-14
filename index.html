@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Узнайте, как прошёл ваш год в Telegram. Сравните сообщения, голосовые и стикеры без отправки переписки на сервер.">
   <meta name="theme-color" content="#faf9f5">
   <link rel="icon" href="./mark.svg">
@@ -32,9 +32,9 @@
             <button id="filesBtn" class="primary"><svg><use href="#up"/></svg>Выбрать файл</button>
             <button id="folderBtn" class="secondary"><svg><use href="#folder"/></svg>Папка</button>
           </div>
-          <input type="file" id="files" accept=".json,.html,.htm,.zip" multiple hidden>
+          <input type="file" id="files" accept=".json,.html,.htm,.zip,.rar,.7z" multiple hidden>
           <input type="file" id="directory" webkitdirectory multiple hidden>
-          <p class="hint">JSON, HTML, ZIP или папка экспорта Telegram</p>
+          <p class="hint">JSON, HTML, ZIP, RAR, 7z или папка Telegram</p>
           <button class="demo" id="demo"><svg><use href="#play"/></svg>Посмотреть пример</button>
           <p class="secure"><svg><use href="#lock"/></svg>Переписка остаётся на устройстве</p>
         </div>
@@ -48,7 +48,7 @@
       <section id="guide">
         <div class="frame">
           <h2>Как выгрузить чат</h2>
-          <p class="guideIntro">Для экспорта нужен компьютер. Если у вас Mac, посмотрите, как называется приложение в верхнем меню. В Telegram Desktop и Telegram для macOS настройки отличаются.</p>
+          <p class="guideIntro">На Windows и Linux выберите Telegram Desktop. На Mac посмотрите название приложения в верхнем меню. Для готового файла система не важна.</p>
           <div class="tabs" id="guidetabs"><button data-guide="desktop" aria-pressed="true">Telegram Desktop</button><button data-guide="mac" aria-pressed="false">Telegram для macOS</button><button data-guide="phone" aria-pressed="false">Телефон и Web</button></div>
           <div id="desktop" class="steps">
             <article><h3>1. Откройте диалог</h3><p>Запустите <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a> на Windows, Linux или Mac. Нажмите <b>⋮</b> в шапке нужного чата и выберите «Экспорт истории чата».</p>
@@ -59,8 +59,8 @@
               <button class="shot" aria-label="Увеличить настройки экспорта"><img src="./guide/settings.png" alt="Формат JSON, строка с датами и кнопка «Экспортировать» под списком вложений"></button>
               <small>На снимке показано, где находятся настройки. Даты и галочки измените по инструкции выше.</small>
             </article>
-            <article><h3>3. Откройте результат</h3><p>Когда Telegram закончит, нажмите «Показать данные». Выберите здесь <b>result.json</b>. Если выбрали HTML, откройте всю папку со всеми страницами messages.</p>
-              <div class="tree"><b>ChatExport</b><span>└─ result.json</span></div>
+            <article><h3>3. Откройте результат</h3><p>Нажмите «Показать данные» и выберите здесь <b>result.json</b>. Для HTML выберите папку со всеми страницами. ZIP, RAR и 7z можно перетащить прямо на сайт.</p>
+              <div class="tree"><b>Вариант JSON</b><span>└─ result.json</span><b>Вариант HTML</b><span>├─ messages.html<br>└─ messages2.html …</span></div>
               <button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button>
             </article>
           </div>
@@ -96,6 +96,14 @@
             <article><h3>3. Перенесите файл</h3><p>Передайте на свой телефон result.json или ZIP с целой папкой. Например, через AirDrop. Сохраните файл на устройстве, откройте эту страницу и выберите его.</p><button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button></article>
           </div>
           <small id="credit">Снимки Telegram Desktop из <a href="https://github.com/TrueConf/telegram-trueconf-migration/blob/main/README-ru.md" target="_blank" rel="noopener">руководства TrueConf</a>. Названия пунктов зависят от версии приложения.</small>
+          <details><summary>Что выбрать, если есть и JSON, и HTML?</summary>
+            <p>Если даты одинаковые, выберите <b>result.json</b>. В нём есть идентификаторы участников, даже если у них совпадают имена. Нужна только одна копия переписки. Если выберете обе, сервис предложит открыть одну из них.</p>
+            <p>Для HTML подойдёт папка со всеми страницами или архив с ней. Если страница всего одна, откройте <b>messages.html</b>. Страницы одного чата сервис соберёт по порядку.</p>
+          </details>
+          <details><summary>Как открыть ZIP, RAR или 7z?</summary>
+            <p>Нажмите «Выбрать файл» или перетащите архив на страницу. Внутри нужен result.json или страницы messages.html. Для ZIP с паролем появится поле ввода.</p>
+            <p>Если RAR или 7z защищён паролем, разделён на части или весит больше 200 МиБ, распакуйте его на устройстве и выберите папку. Аудио и фото для подсчёта не нужны.</p>
+          </details>
           <details><summary>Нет пункта экспорта или Telegram просит подождать</summary>
             <p>Откройте обычный облачный диалог в установленном на компьютере приложении. Если в вашем клиенте нет пункта экспорта, попробуйте актуальный <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a>. Секретные чаты не синхронизируются как облачные.</p>
             <p>После нового входа в Desktop Telegram может попросить подтвердить экспорт на другом устройстве или подождать до 24 часов. Следуйте подсказке в приложении. <a href="https://bugs.telegram.org/c/60/7" target="_blank" rel="noopener">Инструкция Telegram ↗</a></p>
@@ -138,7 +146,7 @@
         <p id="dateRange"></p>
         <div class="tableWrap"><table id="counts"></table></div>
         <details><summary>Как мы считали</summary>
-          <p>Одна запись истории — одно сообщение. Служебные события и повторяющиеся идентификаторы исключены. Если авторов больше двух, в таблице отдельно показаны двое самых активных, а в сумме учтены все. Для HTML без идентификаторов участники определяются по отображаемому имени.</p>
+          <p>Одна запись истории — одно сообщение. Служебные события и повторяющиеся идентификаторы исключены. Если авторов больше двух, в таблице отдельно показаны двое самых активных, а в сумме учтены все. В HTML без ID используем имя и цвет аватара, если он указан. При совпадении обоих признаков разные авторы могут объединиться.</p>
           <p>Дни и часы определяются по датам в выгрузке. Серия — дни подряд хотя бы с одним сообщением. В графике за несколько лет одноимённые месяцы складываются. Быстрый ответ — сообщение в течение 60 секунд после сообщения другого автора. Явный ответ — сообщение, которое Telegram связал с предыдущим через «Ответить».</p>
           <p>В длительность входят только записи с известным временем. Пересланные сообщения можно исключить. Слова считаются по тексту и подписям без пересылок, ссылок и @упоминаний. Общие короткие слова отсекаются для рейтинга. Повторы фраз сравниваются без регистра и пунктуации. Для эмодзи считаются сообщения, в которых они встречались, а не количество повторов подряд. При включённых цитатах берутся две короткие реплики разных авторов за самый активный день.</p>
         </details>

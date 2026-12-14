@@ -1,4 +1,5 @@
 import {inspect, NeedPassword, type Selection} from './archive'
+import wasm from 'libarchive-wasm/dist/libarchive.wasm?url&inline'
 import {InputError} from './parse'
 import {analyze,prepare} from './stats'
 
@@ -10,17 +11,18 @@ self.onmessage=async({data})=>{
       await selection?.close()
       selection=undefined
       current=undefined
-      selection=await inspect(data.files,data.password)
+      selection=await inspect(data.files,data.password,{paths:data.paths,wasm})
       if(selection.groups.length>1){
         self.postMessage({kind:'chats',names:selection.groups.map(g=>g.name)})
         return
       }
     }
     if(selection&&(data.action==='read'||data.action==='select')){
-      current=prepare(await selection.groups[data.index||0].read())
+      const group=selection.groups[data.index||0]
+      current=prepare(await group.read())
       await selection.close()
       selection=undefined
-      self.postMessage({kind:'years',years:current.years,skipped:current.skipped})
+      self.postMessage({kind:'years',years:current.years,skipped:current.skipped,format:group.format})
     }else if(data.action==='analyze'&&current){
       const stats=analyze(current.rows,data.options)
       self.postMessage({kind:'result',stats})

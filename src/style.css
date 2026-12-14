@@ -71,6 +71,10 @@ dialog{background:var(--paper);color:var(--ink);padding:40px 32px;border:none;bo
 dialog::backdrop{background:#17112b88;backdrop-filter:blur(8px)}
 dialog h2{font-size:27px;margin:12px 0 20px;letter-spacing:-.04em}
 dialog .close{position:absolute;top:7px;right:13px;width:40px;height:40px;font-size:30px;font-weight:400}
+.sources{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:24px}
+.sources button{text-align:left;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px;font-weight:650;border:1px solid var(--ink);border-radius:16px}
+.sources button:after{content:'→';font-size:21px}
+.sources button:hover,.sources button:focus-visible{background:#c7ff63;color:var(--ink)}
 form{display:flex;flex-direction:column;gap:17px}
 input[type=password],select{width:100%;border:1px solid var(--line);padding:13px;background:white;color:var(--ink);border-radius:13px}
 label{display:flex;align-items:center;gap:9px}
