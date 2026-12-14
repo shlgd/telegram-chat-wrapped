@@ -195,3 +195,48 @@ caption{caption-side:bottom;padding:14px 0;font-size:14px;color:#625b6e;text-ali
 #miniExport{display:none}
 @media(max-width:760px){#miniExport{display:inline-flex;color:var(--purple);width:35px;height:40px}#miniExport svg{width:24px;height:24px}#report .sidebar{display:flex;flex-direction:column;align-items:center}#report .sidebar #rail{align-self:stretch;width:98%}.sidebar .shortcuts{order:-1;margin:0 0 9px}#report .sidebar #settings,#report .sidebar #numbers{margin:12px auto 0}.sidebar .shortcuts button{font-size:14px;padding:10px 15px}#story{width:min(100%,34svh,410px)}}
 @media(max-width:365px){#restart{padding:7px 8px}nav{gap:4px}.brand{font-size:13px}}
+.movie{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#d9cbff;color:var(--ink);font-weight:750;border-radius:30px;font-size:16px;padding:14px 20px;min-height:50px}
+.movie:hover{background:#ccbaff}
+.movie span{font-size:13px;font-weight:600;white-space:nowrap}
+#movie{margin-top:12px;max-width:100%}
+.format{font-size:14px;color:#625b6e;gap:10px;margin-top:12px}
+.format select,.gridTools select{flex:none;width:auto;font-size:14px;padding:8px 9px;border-radius:25px;font-weight:650;min-width:0}
+#modal:has(.miniGrid){padding-top:0}
+#modal:has(.miniGrid) h2{padding:28px 40px 0 0;margin-top:0}
+#modal:has(.miniGrid) .close{top:12px;margin:12px 0 0 8px;right:0}
+.gridTools{display:flex;flex-wrap:wrap;gap:9px;align-items:center;position:sticky;top:0;background:var(--paper);z-index:1;padding:12px 45px 12px 0;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.gridTools .movie,.miniZip,.toggleAll{padding:10px 15px;min-height:40px;font-size:14px;border-radius:30px}
+.gridTools .movie{background:var(--ink);color:white}
+.toggleAll{margin-left:auto;color:var(--purple)}
+.miniZip{background:#e8e0ff}
+.miniActions{display:flex;align-items:center;gap:6px;margin-top:7px}
+.miniActions label{padding:6px;min-height:40px;cursor:pointer}
+.miniActions input{cursor:pointer;margin:0}
+.miniGrid .miniSave{margin:0;min-height:40px}
+.miniGrid>div:has(input:not(:checked)) .preview{opacity:.55}
+progress{width:100%;height:13px;accent-color:var(--purple);border-radius:8px}
+#modalBody>.secondary{margin-top:10px}
+@media(max-width:760px){
+  .gridTools{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:6px;padding-right:0}
+  .gridTools select{padding:8px 4px;font-size:13px}
+  .gridTools #gridTheme{grid-column:1}
+  .gridTools #gridResolution{grid-column:2/4;margin-right:48px}
+  .gridTools .movie,.miniZip,.toggleAll{font-size:13px;min-height:38px;padding:8px 5px}
+  .toggleAll{margin-left:0}
+  .movie{font-size:15px;gap:8px;padding:12px 14px;min-height:46px}
+  #movie{margin-top:10px}.format{margin-top:8px}
+  .gridTools button:disabled{cursor:default}
+}
+.shortcuts #wordMap,.jumpMap{background:#6944d5;color:#fff}
+.jumpMap{padding:10px 15px;min-height:40px;font-size:14px;border-radius:30px}
+#wordMap:hover,.jumpMap:hover{background:#5736ba}
+@media(max-width:760px){
+  .gridTools{grid-template-columns:1fr 1fr 1.5fr}
+  .gridTools #gridResolution{grid-column:2/4;margin-right:47px}
+  .jumpMap{grid-column:1/3;min-height:35px;font-size:13px;padding:8px 10px}
+  .gridTools:has(.jumpMap:not([hidden])) .miniZip{grid-column:1}
+  .gridTools:has(.jumpMap:not([hidden])) .movie{grid-column:2/4}
+  .sidebar .shortcuts{width:100%;justify-content:center;gap:6px}
+  .sidebar .shortcuts button{font-size:13px;padding:11px 12px}
+}
+@media(max-width:390px){.sidebar .shortcuts button{font-size:12px;padding:10px 8px}}

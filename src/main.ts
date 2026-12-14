@@ -7,6 +7,7 @@ import {cards,draw,fonts,hero,shortName,type Card,type Style} from './cards'
 import {date,num,seconds,type Stats,type Options} from './stats'
 import {demo} from './demo'
 import {pathOf,sources} from './sources'
+import {storyMovie,storySeconds,VideoUnavailable} from './story'
 configure({useWebWorkers:false})
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 const input=(id:string)=>$<HTMLInputElement>(id)
@@ -22,15 +23,21 @@ let position=0,deck:Card[]=[],style:Style='pop',skipped=0,working=false
 let sourceFormat=''
 let allExamples=false,runId=0
 let pending:{id:number,options:Options,anonymous:boolean}|undefined
+let movieController:AbortController|undefined
 let options:Options={year:2026,words:true,quotes:false,includeForwarded:true},anonymous=false
 function pop(title:string,description='',...content:HTMLElement[]){
+  body.querySelectorAll('canvas').forEach(c=>{c.width=c.height=0})
   body.replaceChildren()
   if(title)body.append(element('h2',title))
   if(description)body.append(element('p',description))
   body.append(...content)
   if(!modal.open)modal.showModal()
 }
-function dismiss(){working=false;modal.close();body.replaceChildren()}
+function dismiss(){
+  working=false;modal.close()
+  body.querySelectorAll('canvas').forEach(c=>{c.width=c.height=0})
+  body.replaceChildren()
+}
 function busy(title:string){
   working=true
   const bar=element('div');bar.className='busy'
@@ -40,6 +47,8 @@ function stop(){
   worker?.terminate();worker=undefined;selected=[];working=false;pending=undefined
 }
 function cancel(){
+  movieController?.abort()
+  movieController=undefined
   if(pending&&deck.length)pending=undefined
   else if(working||selected.length)stop()
   dismiss()
@@ -207,6 +216,10 @@ async function examples(){
 }
 btn('allExamples').onclick=examples
 if(location.hash==='#demo')void examples()
+if(location.hash==='#word-map'){
+  isDemo=true;setup([2026])
+  void result(demo(options)).then(openMap)
+}
 btn('restart').onclick=()=>{
   stop()
   // A fresh document also removes old canvases, form fields and text from memory.
@@ -219,8 +232,10 @@ async function result(data:Stats,next=options,hide=anonymous){
   const newYear=options.year!==next.year
   options=next;anonymous=hide
   stats=data;deck=cards(data,anonymous,allExamples)
+  btn('wordMap').hidden=options.words&&!deck.some(card=>card.type==='cloud')
+  $('movieLabel').textContent='MP4 · '+storySeconds(deck.length)+' с'
   const retained=deck.findIndex(c=>c.title===title)
-  if(newYear)position=0
+  if(newYear){position=0;omitted.clear()}
   else if(retained!==-1)position=retained
   $('home').hidden=true;$('report').hidden=false
   btn('restart').hidden=false;$('miniExport').hidden=false;$('guideLink').hidden=true
@@ -282,6 +297,14 @@ function table(s:Stats){
     table.append(note)
   }
 }
+function openMap(){
+  const index=deck.findIndex(c=>c.type==='cloud')
+  if(index<0){preferences();input('words').focus();return}
+  if(modal.open)dismiss()
+  show(index)
+  $('player').scrollIntoView({block:'center',behavior:'instant'})
+}
+btn('wordMap').onclick=openMap
 function show(index:number){
   position=(index+deck.length)%deck.length
   draw(story,deck,position,style,isDemo)
@@ -307,7 +330,7 @@ story.onpointerup=e=>{
   show(position+(Math.abs(dx)>32?(dx<0?1:-1):(e.clientX<rect.left+rect.width*.35?-1:1)))
 }
 window.onkeydown=e=>{
-  if(!deck.length||modal.open||prefs.open)return
+  if(!deck.length||modal.open||prefs.open||e.target instanceof HTMLSelectElement||e.altKey||e.ctrlKey||e.metaKey)return
   if(e.key==='ArrowRight')show(position+1)
   if(e.key==='ArrowLeft')show(position-1)
 }
@@ -317,29 +340,76 @@ function download(blob:Blob,name:string){
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 const png=(canvas:HTMLCanvasElement)=>new Promise<Blob>((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(),'image/png'))
-const fileName=(i:number)=>'chat-'+(stats?.year||'all')+'-'+String(i+1).padStart(2,'0')+'.png'
-btn('save').onclick=async()=>{try{download(await png(story),fileName(position))}catch{pop('Не удалось сохранить','Попробуйте снова открыть карточку.')} }
-btn('saveAll').onclick=async()=>{
-  const zip=new ZipWriter(new BlobWriter('application/zip'),{level:0})
+const resolution=$<HTMLSelectElement>('resolution')
+const factor=()=>Number(resolution.value)
+const quality=(scale:number)=>scale===2?'4k':'1080p'
+const basename=()=> (isDemo?'demo-':'chat-')+(stats?.year||'all')
+const fileName=(i:number,scale=factor())=>basename()+'-'+String(i+1).padStart(2,'0')+'-'+quality(scale)+'.png'
+async function renderPng(i:number,scale=factor(),slides=deck){
   const canvas=element('canvas')
-  let aborted=false
-  const cancel=element('button','Отменить')
-  cancel.className='secondary'
-  const halt=()=>{aborted=true}
-  modal.addEventListener('close',halt,{once:true})
-  cancel.onclick=()=>{halt();dismiss()}
   try{
-    for(const [i,page] of deck.entries()){
-      if(aborted)return
-      pop('Собираем ZIP',(i+1)+' из '+deck.length+' · '+page.title,cancel)
-      draw(canvas,deck,i,style,isDemo)
-      await zip.add(fileName(i),new BlobReader(await png(canvas)))
+    draw(canvas,slides,i,style,isDemo,scale)
+    return await png(canvas)
+  }finally{canvas.width=canvas.height=0}
+}
+btn('save').onclick=async()=>{
+  const save=btn('save'),name=fileName(position)
+  save.disabled=true
+  try{download(await renderPng(position),name)}
+  catch{pop('Не удалось сохранить','Попробуйте HD или освободите память на устройстве.')}
+  finally{save.disabled=false}
+}
+function exportStatus(slides:Card[],title:string,description:string){
+  const controller=movieController=new AbortController()
+  const halt=element('button','Отменить'),status=element('p'),bar=element('progress')
+  halt.className='secondary';halt.onclick=cancel;bar.max=slides.length;bar.value=0
+  bar.setAttribute('aria-label',title);status.setAttribute('role','status')
+  pop(title,description,bar,status,halt)
+  modal.scrollTop=0
+  function progress(i:number){
+    bar.value=i+1
+    status.textContent=(i+1)+' из '+slides.length+' · '+slides[i].title
+  }
+  return {controller,progress}
+}
+async function saveMovie(slides:Card[],scale=factor()){
+  if(!slides.length||movieController)return
+  const {controller,progress}=exportStatus(slides,'Собираем историю','MP4 без звука · '+(1080*scale)+' × '+(1920*scale)+' · '+storySeconds(slides.length)+' с. Оставьте вкладку открытой.')
+  try{
+    const blob=await storyMovie(slides,style,isDemo,scale,controller.signal,progress)
+    if(controller.signal.aborted)return
+    download(blob,basename()+'-story-'+quality(scale)+'.mp4')
+    dismiss();toast('История готова')
+  }catch(err){
+    if(controller.signal.aborted)return
+    const fallback=element('button','Скачать PNG в ZIP')
+    fallback.className='secondary';fallback.onclick=()=>saveZip(slides,scale)
+    const retry=element('button','Собрать видео в HD')
+    retry.className='primary';retry.onclick=()=>saveMovie(slides,1);retry.hidden=scale!==2||!globalThis.VideoEncoder
+    pop(err instanceof VideoUnavailable?'Это разрешение MP4 недоступно':'Видео не создалось',
+      !retry.hidden?'Попробуйте 1080 × 1920. Выбранные карточки сохранятся.':'Браузер не смог записать видео. Можно сохранить те же карточки в ZIP и опубликовать по одной.',retry,fallback)
+  }finally{if(movieController===controller)movieController=undefined}
+}
+btn('movie').onclick=()=>saveMovie(deck)
+async function saveZip(slides:Card[],scale=factor()){
+  if(!slides.length||movieController)return
+  const {controller,progress}=exportStatus(slides,'Собираем ZIP','Карточки PNG · '+(1080*scale)+' × '+(1920*scale))
+  const zip=new ZipWriter(new BlobWriter('application/zip'),{level:0})
+  try{
+    for(let i=0;i<slides.length;i++){
+      if(controller.signal.aborted)return
+      progress(i)
+      const blob=await renderPng(i,scale,slides)
+      if(controller.signal.aborted)return
+      await zip.add(fileName(i,scale),new BlobReader(blob))
     }
     const blob=await zip.close()
-    if(!aborted){download(blob,'chat-'+(stats?.year||'all')+'.zip');dismiss()}
-  }catch{pop('ZIP не создан','Попробуйте сохранить нужные карточки по одной.')}
+    if(!controller.signal.aborted){download(blob,basename()+'-'+quality(scale)+'.zip');dismiss()}
+  }catch{
+    if(!controller.signal.aborted)pop('ZIP не создан','Выберите HD или сохраните нужные карточки по одной.')
+  }finally{if(movieController===controller)movieController=undefined}
 }
-
+btn('saveAll').onclick=()=>saveZip(deck)
 let timer:number
 function toast(message:string){
   const el=$('toast')
@@ -354,10 +424,10 @@ btn('share').onclick=async()=>{
   try{
     if(nativeShare){
       const name=fileName(position)
-      const file=new File([await png(story)],name,{type:'image/png'})
+      const file=new File([await renderPng(position)],name,{type:'image/png'})
       await navigator.share({files:[file]})
     }else{
-      await navigator.clipboard.write([new ClipboardItem({'image/png':png(story)})])
+      await navigator.clipboard.write([new ClipboardItem({'image/png':renderPng(position)})])
       toast('Карточка скопирована')
     }
   }catch(err){
@@ -365,12 +435,46 @@ btn('share').onclick=async()=>{
     toast('Попробуйте «Сохранить PNG»')
   }
 }
+const omitted=new Set<string>()
 function exportGrid(){
-  const grid=element('div')
-  grid.className='miniGrid'
+  const grid=element('div'),tools=element('div')
+  grid.className='miniGrid';tools.className='gridTools'
+  const movie=element('button'),zip=element('button','↓ ZIP'),all=element('button')
+  const jump=element('button','Карта слов')
+  jump.className='jumpMap';jump.onclick=openMap;jump.hidden=!deck.some(c=>c.type==='cloud')
+  movie.className='movie';movie.id='gridMovie'
+  zip.className='miniZip';zip.id='gridZip';all.className='toggleAll'
+  const theme=element('select'),qualityMenu=resolution.cloneNode(true) as HTMLSelectElement
+  qualityMenu.id='gridResolution';qualityMenu.value=resolution.value
+  theme.id='gridTheme';theme.setAttribute('aria-label','Стиль карточек')
+  for(const [k,v] of [['pop','Поп'],['night','Ночь'],['mono','Бумага']])theme.add(new Option(v,k))
+  theme.value=style
+  const selectedSlides=()=>deck.filter(c=>!omitted.has(c.title))
+  const boxes:HTMLInputElement[]=[]
+  function update(){
+    const n=selectedSlides().length
+    all.textContent=n===deck.length?'Снять все':'Выбрать все'
+    movie.textContent=n?'↓ MP4 · '+n+' из '+deck.length:'↓ MP4'
+    movie.disabled=zip.disabled=!n
+  }
+  movie.onclick=()=>saveMovie(selectedSlides())
+  zip.onclick=()=>saveZip(selectedSlides())
+  all.onclick=()=>{
+    const uncheck=selectedSlides().length===deck.length
+    omitted.clear()
+    if(uncheck)deck.forEach(c=>omitted.add(c.title))
+    boxes.forEach(el=>{el.checked=!uncheck})
+    update()
+  }
+  qualityMenu.onchange=()=>{resolution.value=qualityMenu.value}
+  theme.onchange=()=>{
+    document.querySelector<HTMLButtonElement>('[data-theme='+theme.value+']')!.click()
+    grid.querySelectorAll('canvas').forEach((el,i)=>draw(el,deck,i,style,isDemo,.5))
+  }
+  tools.append(theme,qualityMenu,jump,all,zip,movie)
   for(const [i,page] of deck.entries()){
     const item=element('div'),open=element('button'),thumbnail=element('canvas')
-    draw(thumbnail,deck,i,style,isDemo,true)
+    draw(thumbnail,deck,i,style,isDemo,.5)
     open.className='preview'
     open.setAttribute('aria-label','Открыть · '+page.title)
     open.append(thumbnail);open.onclick=()=>{dismiss();show(i)}
@@ -379,18 +483,24 @@ function exportGrid(){
     save.onclick=async()=>{
       save.disabled=true
       try{
-        const full=element('canvas')
-        draw(full,deck,i,style,isDemo)
-        const blob=await png(full)
-        download(blob,fileName(i))
+        const name=fileName(i)
+        const blob=await renderPng(i)
+        download(blob,name)
         save.textContent='✓ PNG'
-        full.width=0
       }catch{save.textContent='Ещё раз'}
       finally{save.disabled=false}
     }
-    item.append(open,save);grid.append(item)
+    const bar=element('div'),include=element('label'),check=element('input')
+    bar.className='miniActions'
+    check.type='checkbox';check.checked=!omitted.has(page.title)
+    check.setAttribute('aria-label','Включить в историю · '+page.title)
+    boxes.push(check)
+    check.onchange=()=>{if(check.checked)omitted.delete(page.title);else omitted.add(page.title);update()}
+    include.append(check);bar.append(include,save)
+    item.append(open,bar);grid.append(item)
   }
-  pop(isDemo?'Все карточки демо':'Быстрый экспорт','Откройте карточку крупно или скачайте PNG для сторис. Формат 9:16, 1080 × 1920.',grid)
+  update()
+  pop(isDemo?'Все карточки демо':'Быстрый экспорт','Нажмите на картинку, чтобы увеличить. Отметьте карточки для общей истории MP4 или ZIP. PNG сохраняет одну карточку.',tools,grid)
   modal.scrollTop=0
 }
 btn('sheets').onclick=btn('miniExport').onclick=exportGrid

@@ -169,7 +169,7 @@ export function analyze(all:Message[],o:Options){
   }
   return {year:o.year,burst,burstTime,burstAuthors,forwarded,totals,people:ranked.map(x=>x[1]),
     first:rows[0].time,last:rows.at(-1)!.time,days:days.size,streak,runEnd:runEnd*DAY,
-    peak:peak*DAY,count,hours,months,week,laughMonths,maxVoice,stickerTop:top(stickers),words:vocabulary,bySpeaker,
+    peak:peak*DAY,peakDays:[...days.values()].filter(v=>v===count).length,count,hours,months,week,laughMonths,maxVoice,stickerTop:top(stickers),words:vocabulary,bySpeaker,
     phrases:top(phrases).filter(([,n])=>n>1),emoji:top(emojis),quotes,
     hour:hours.indexOf(Math.max(...hours)),month:months.indexOf(Math.max(...months))}
 }

@@ -133,7 +133,13 @@
           <button class="primary" id="save"><svg><use href="#downloadIcon"/></svg>Сохранить PNG</button>
           <button class="secondary" id="share">Скопировать</button>
         </div>
+        <button id="movie" class="movie"><svg><use href="#play"/></svg>Скачать историю <span id="movieLabel">MP4</span></button>
+        <label class="format">Сторис 9:16<select id="resolution" aria-label="Разрешение сторис">
+          <option value="2">4K · 2160 × 3840</option>
+          <option value="1">HD · 1080 × 1920</option>
+        </select></label>
         <div class="shortcuts">
+          <button id="wordMap" hidden>Карта слов</button>
           <button id="sheets"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Быстрый экспорт</button>
           <button id="saveAll">Все в ZIP</button>
         </div>
@@ -158,16 +164,16 @@
   <footer class="frame"><span>Независимый проект. Не связан с Telegram.</span><a href="https://github.com/shlgd/telegram-chat-wrapped" target="_blank" rel="noopener">Исходный код ↗</a></footer>
   <div id="drop" hidden>Отпустите файл или папку</div>
   <div id="toast" role="status" hidden></div>
-  <dialog id="modal"><button class="close" aria-label="Закрыть">×</button><div id="modalBody"></div></dialog>
-  <dialog id="preferences">
-    <button class="close" aria-label="Закрыть">×</button><h2>Ваши итоги</h2>
+  <dialog id="modal" aria-label="Итоги чата"><button class="close" aria-label="Закрыть">×</button><div id="modalBody"></div></dialog>
+  <dialog id="preferences" aria-labelledby="prefsTitle">
+    <button class="close" aria-label="Закрыть">×</button><h2 id="prefsTitle">Ваши итоги</h2>
     <form id="options">
       <label>Период<select id="year"></select></label>
       <label><input id="forwarded" type="checkbox" checked>Учитывать пересланные</label>
-      <label><input id="anonymous" type="checkbox">Скрыть имена</label>
+      <label><input id="anonymous" type="checkbox">Скрыть имена авторов</label>
       <label><input id="words" type="checkbox" checked>Показать слова и частые фразы</label>
       <label><input id="quotes" type="checkbox">Добавить две реплики дня</label>
-      <small>Имена, слова и цитаты могут попасть на карточки. Проверьте их перед отправкой.</small>
+      <small>Имена могут встречаться и в тексте. Перед публикацией проверьте слова, фразы и цитаты или отключите их.</small>
       <button class="primary">Применить</button>
     </form>
   </dialog>

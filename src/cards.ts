@@ -2,7 +2,7 @@ import {hms,clock,date,DAY,num,plural,seconds,type Stats} from './stats'
 export type Style = 'pop'|'night'|'mono'
 export type Card={
   title:string,body:string,number:string,caption:string,period?:string,
-  type:'cover'|'duo'|'chart'|'voice'|'list'|'sticker'|'star'|'quote'|'final'|'compare'|'burst'|'cloud'|'week'|'laugh'|'dictionary',
+  type:'cover'|'duo'|'chart'|'voice'|'list'|'sticker'|'star'|'quote'|'final'|'compare'|'burst'|'cloud'|'week'|'laugh'|'dictionary'|'peak',
   values?:number[],labels?:string[],rows?:[string,string][],quotes?:string[],unit?:string, pairs?:[string,string,string][],names?:string[]
 }
 const months=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек']
@@ -56,7 +56,11 @@ export function cards(s:Stats, anonymous:boolean,allExamples=false):Card[]{
       'Слова считали без пересылок. Начало дня — первое сообщение после полуночи.')
   }
   push({title:'На связи',number:num(s.days),caption:day(s.days)+' с сообщениями',body:s.streak>1?'Самая длинная серия длилась '+s.streak+' '+day(s.streak)+' подряд, с '+date(s.runEnd-(s.streak-1)*DAY)+' по '+date(s.runEnd)+'.':'Каждый разговор с чего-то начинается.',type:'chart',values:s.months,labels:months})
-  push({title:'День, когда чат не умолкал',number:num(s.count),caption:msg(s.count)+' за день',body:date(s.peak,true),type:'star'})
+  const ratio=s.count*s.days/t.count
+  const peakNote=s.peakDays>1?'Столько же сообщений было ещё в '+num(s.peakDays-1)+' '+day(s.peakDays-1)+'.':
+    ratio>=1.5?'В '+num(ratio)+' '+times(Math.round(ratio))+' больше среднего за активный день.':'Рекорд за выбранный период.'
+  push({title:'Самый активный день',number:num(s.count),caption:msg(s.count)+' за сутки',body:peakNote,type:'peak',
+    labels:[date(s.peak),String(new Date(s.peak).getUTCFullYear())]})
   if(s.burst>=5){
     const when=new Date(s.burstTime).toISOString().slice(11,19)
     push({title:'Всё, чат понесло',number:num(s.burst),caption:msg(s.burst)+' за 10 минут',type:'burst',
@@ -111,13 +115,6 @@ export function cards(s:Stats, anonymous:boolean,allExamples=false):Card[]{
   }
   if(t.laughs)push(laughterCard(s))
   const pairedPhrases=both.length===2&&both.every(p=>p.phrase)
-  if(pairedPhrases){
-    const [a,b]=both
-    compare('Узнаёшь по одной фразе?',[
-      ['Частая реплика','«'+a.phrase+'»','«'+b.phrase+'»'],['Раз в переписке',num(a.phraseCount),num(b.phraseCount)],
-      ['Частый эмодзи',a.emoji||'—',b.emoji||'—']],
-      'Короткие сообщения из двух–пяти слов, без пересылок, с учётом повторов.')
-  }
   if(s.phrases.length&&(!pairedPhrases||allExamples)){
     const [phrase,n]=s.phrases[0]
     push({title:'Фраза на повторе',number:'«'+phrase+'»',caption:num(n)+' '+plural(n,'раз','раза','раз'),body:'Так писали целым сообщением. Регистр и знаки препинания не учитывали.',type:'star'})
@@ -221,18 +218,26 @@ function wrap(c:C,s:string,y:number,sz:number,color:string,width=880,face=text,w
   lines.forEach((v,i)=>label(c,v,540,y+(i-(lines.length-1)/2)*sz*line,sz,color,width,face,weight))
 }
 function texture(c:C,w:number,h:number){
-  const pixels=c.getImageData(0,0,w,h),d=pixels.data
   const grain=new Int8Array(96*96)
   let seed=92
   for(let j=0;j<grain.length;j++){
     seed=Math.imul(seed,1664525)+1013904223|0
     grain[j]=((seed>>>29)-4)
   }
-  for(let i=0;i<d.length;i+=4){
-    const n=grain[((i/4%w)%96)+Math.floor(i/4/w)%96*96]
-    d[i]+=n;d[i+1]+=n;d[i+2]+=n
+  // Process in bands instead of allocating another full 4K frame.
+  for(let y=0;y<h;y+=192){
+    const height=Math.min(192,h-y)
+    const pixels=c.getImageData(0,y,w,height),d=pixels.data
+    let i=0
+    for(let row=0;row<height;row++){
+      const offset=row%96*96
+      for(let x=0;x<w;x++,i+=4){
+        const n=grain[offset+x%96]
+        d[i]+=n;d[i+1]+=n;d[i+2]+=n
+      }
+    }
+    c.putImageData(pixels,0,y)
   }
-  c.putImageData(pixels,0,0)
 }
 function orbit(c:C,x:number,y:number,rx:number,ry:number,a:number,color:string){
   c.beginPath();c.ellipse(x,y,rx,ry,a,0,TAU);c.lineWidth=5;c.strokeStyle=color;c.stroke()
@@ -259,7 +264,7 @@ function cover(c:C,year:string,bg:string,fg:string,a:string,b:string,hero:boolea
 }
 export function hero(canvas:HTMLCanvasElement){
   canvas.width=1080;canvas.height=1370
-  const c=canvas.getContext('2d')!
+  const c=canvas.getContext('2d',{willReadFrequently:true})!
   cover(c,String(new Date().getFullYear()),lilac,ink,yellow,orange,true)
   texture(c,1080,1370)
 }
@@ -387,11 +392,11 @@ function dictionary(c:C,page:Card,style:Style,fg:string){
   wrap(c,page.body,1577,46,fg,918,text,620)
 }
 
-export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='pop',demo=false,small=false){
+export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='pop',demo=false,scale=1){
   const page=deck[i],{type,rows=[],values=[],labels=[]}=page
-  canvas.width=small?270:1080;canvas.height=small?480:1920
-  const c=canvas.getContext('2d')!
-  if(small)c.scale(.25,.25)
+  canvas.width=1080*scale;canvas.height=1920*scale
+  const c=canvas.getContext('2d',{willReadFrequently:scale>=1})!
+  c.scale(scale,scale)
   const [baseBg,baseFg,a,b]=style==='night'?[ink,milk,[green,lilac,pink,yellow][i%4],orange]:
     style==='mono'?[milk,ink,'#a5c4ff','#ece1cd']:pop[i%pop.length]
   const custom=type==='week'||type==='cloud'||type==='laugh'||type==='dictionary'
@@ -403,6 +408,22 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
     cover(c,page.number,bg,fg,a,b,false)
     label(c,page.caption,540,1480,76,fg)
     label(c,page.body,540,1600,44,fg,895,text,600)
+  }else if(type==='peak'){
+    label(c,page.title,540,290,77,fg,936)
+    const top=style==='mono'?'#a5c4ff':style==='night'?lilac:orange
+    c.save();c.translate(525,740);c.rotate(-.061)
+    rect(c,-419,-235,838,531,65,ink)
+    rect(c,-419,-267,838,534,65,milk)
+    rect(c,-419,-267,838,166,64,top)
+    rect(c,-419,-181,838,77,0,top)
+    for(const x of [-249,249]){dot(c,x,-217,26,ink);rect(c,x-14,-310,28,106,14,ink)}
+    label(c,labels[1],0,-185,60,ink,370,display,800)
+    label(c,labels[0],0,58,120,ink,748,display,800)
+    c.restore()
+    buddy(c,845,987,.48,.21,style==='mono'?'#aec5ff':green,true,true)
+    label(c,page.number,540,1234,177,fg,900)
+    label(c,page.caption,540,1380,58,fg,917,text,730)
+    wrap(c,page.body,1580,46,fg,915,text,600)
   }else if(type==='cloud')cloud(c,page,style,fg)
   else if(type==='week')weekGrid(c,page,style,fg)
   else if(type==='laugh')laughChart(c,page,style,fg)
@@ -524,6 +545,6 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
     rect(c,76+j*w,1787,w-9,12,6,fg)
   })
   c.globalAlpha=1
-  if(!small)texture(c,1080,1920)
+  if(scale>=1)texture(c,canvas.width,canvas.height)
   canvas.setAttribute('aria-label',[page.title,page.number,page.caption,page.body,page.unit||'',...labels,...rows.flat(),...(page.pairs||[]).flat(),...(page.names||[]),...(page.quotes||[])].join(' '))
 }

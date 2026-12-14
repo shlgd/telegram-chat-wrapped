@@ -45,3 +45,22 @@ test('Все выбранные карточки в демо. Галерея п�
   for(const title of ['Карта слов','Режим чата','Смех в чате','Фраза на повторе','Наши эмоции','В тот самый день'])assert.ok(deck.some(c=>c.title===title))
   assert.equal(deck.find(c=>c.type==='cloud')?.rows?.length,7)
 })
+test('Дни с сообщениями и число сообщений в пиковую дату — независимые величины',()=>{
+  const input=parseJson([0,1,2].map((id)=>({...message,id,date:id===2?'2026-03-05T05:10:30':'2026-01-19T13:00:00'})))
+  const stats=analyze(input,opts)
+  assert.equal(stats.days,2)
+  assert.equal(stats.count,2)
+  assert.equal(stats.peakDays,1)
+  assert.equal(stats.peak,Date.UTC(2026,0,19))
+  assert.equal(cards(stats,false).find(c=>c.type==='peak')?.labels?.[0],'19 января')
+  const second=analyze([...input,{...input[2],id:'3'}],opts)
+  assert.equal(second.peakDays,2)
+})
+test('Каждая история укладывается в минуту, без потери последнего кадра',async()=>{
+  const {framesPerSlide,frameRate,storySeconds}=await import('../src/story')
+  for(const length of [1,3,7,19,20,22,23]){
+    assert.ok(framesPerSlide(length)*length<=frameRate*60)
+    assert.ok(framesPerSlide(length)>0&&storySeconds(length)<=60)
+  }
+  assert.equal(storySeconds(3),12)
+})
