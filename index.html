@@ -20,7 +20,7 @@
     <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4Z" fill="currentColor"/></symbol>
   </svg>
   <header class="frame"><a class="brand" href="./"><img src="./mark.svg" width="47" height="47" alt="">Итоги чата</a>
-    <nav><a href="#guide" id="guideLink">Как выгрузить чат</a><a href="https://github.com/shlgd/telegram-chat-wrapped" target="_blank" rel="noopener" class="github">GitHub ↗</a><button id="restart" hidden>Другой чат</button></nav>
+    <nav><a href="#guide" id="guideLink">Как выгрузить чат</a><a href="https://github.com/shlgd/telegram-chat-wrapped" target="_blank" rel="noopener" class="github">GitHub ↗</a><button id="miniExport" hidden aria-label="Быстрый экспорт карточек"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button><button id="restart" hidden>Другой чат</button></nav>
   </header>
   <main>
     <div id="home">
@@ -34,7 +34,7 @@
           </div>
           <input type="file" id="files" accept=".json,.html,.htm,.zip" multiple hidden>
           <input type="file" id="directory" webkitdirectory multiple hidden>
-          <p class="hint">JSON, HTML, ZIP или папка экспорта с паролем</p>
+          <p class="hint">JSON, HTML, ZIP или папка экспорта Telegram</p>
           <button class="demo" id="demo"><svg><use href="#play"/></svg>Посмотреть пример</button>
           <p class="secure"><svg><use href="#lock"/></svg>Переписка остаётся на устройстве</p>
         </div>
@@ -48,32 +48,60 @@
       <section id="guide">
         <div class="frame">
           <h2>Как выгрузить чат</h2>
-          <div class="tabs" id="guidetabs"><button data-guide="desktop" aria-pressed="true">Telegram Desktop</button><button data-guide="mac" aria-pressed="false">Telegram для macOS</button></div>
+          <p class="guideIntro">Для экспорта нужен компьютер. Если у вас Mac, посмотрите, как называется приложение в верхнем меню. В Telegram Desktop и Telegram для macOS настройки отличаются.</p>
+          <div class="tabs" id="guidetabs"><button data-guide="desktop" aria-pressed="true">Telegram Desktop</button><button data-guide="mac" aria-pressed="false">Telegram для macOS</button><button data-guide="phone" aria-pressed="false">Телефон и Web</button></div>
           <div id="desktop" class="steps">
-            <article><h3>1. Откройте диалог</h3><p>В <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a> на компьютере нажмите на три точки справа вверху и выберите «Экспорт истории чата».</p>
+            <article><h3>1. Откройте диалог</h3><p>Запустите <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a> на Windows, Linux или Mac. Нажмите <b>⋮</b> в шапке нужного чата и выберите «Экспорт истории чата».</p>
               <button class="shot" aria-label="Увеличить снимок меню"><img src="./guide/menu.png" alt="Кнопка с тремя точками в правой части шапки чата"></button>
-              <p>Если в вашей версии нет пункта экспорта, проверьте, что открыли приложение для компьютера.</p>
+              <p>Понадобится один обычный облачный диалог. Выгружать все данные аккаунта не нужно.</p>
             </article>
-            <article><h3>2. Выберите JSON</h3><p>Задайте даты. Для лёгкой выгрузки снимите все галочки с вложений, в том числе с голосовых и стикеров. Нажмите «Экспортировать».</p>
-              <button class="shot" aria-label="Увеличить настройки экспорта"><img src="./guide/settings.png" alt="Настройки экспорта с выбором JSON и диапазона дат"></button>
-              <small>На снимке часть вложений включена. Их можно отключить.</small>
+            <article><h3>2. С 1 января</h3><p>Нажмите на дату внизу окна. Выберите <b>1 января <span class="yearNow">2026</span>, 00:00</b> и конец периода «Сегодня». Поменяйте формат на JSON. Снимите все галочки с вложений и нажмите «Экспортировать».</p>
+              <button class="shot" aria-label="Увеличить настройки экспорта"><img src="./guide/settings.png" alt="Формат JSON, строка с датами и кнопка «Экспортировать» под списком вложений"></button>
+              <small>На снимке показано, где находятся настройки. Даты и галочки измените по инструкции выше.</small>
             </article>
-            <article><h3>3. Откройте результат</h3><p>Когда Telegram закончит, нажмите «Показать данные». Выберите здесь <b>result.json</b> или всю папку с <b>messages.html</b> и остальными страницами.</p>
+            <article><h3>3. Откройте результат</h3><p>Когда Telegram закончит, нажмите «Показать данные». Выберите здесь <b>result.json</b>. Если выбрали HTML, откройте всю папку со всеми страницами messages.</p>
               <div class="tree"><b>ChatExport</b><span>└─ result.json</span></div>
               <button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button>
             </article>
           </div>
           <div id="mac" class="steps" hidden>
-            <article><h3>1. Откройте меню чата</h3><p>В приложении Telegram для macOS выберите диалог. Откройте меню из трёх точек и найдите «Экспорт истории чата» или Export Chat History.</p><p>Если в настройках есть выбор JSON, перейдите к инструкции для Telegram Desktop.</p></article>
-            <article><h3>2. Сохраните пароль</h3><p>Задайте период и отключите вложения, чтобы уменьшить папку. Нажмите «Экспортировать» и сохраните пароль, который покажет Telegram. Это пароль конкретной выгрузки.</p><p>Для подсчёта времени голосовых достаточно отметок с длительностью.</p></article>
-            <article><h3>3. Выберите всю папку</h3><p>Нужны и страница просмотра, и папка с данными. Можно упаковать их вместе в ZIP. Введите пароль в открывшемся окне.</p>
-              <div class="tree"><b>Telegram Export</b><span>├─ Telegram Export.html<br>└─ data/</span></div>
+            <article><h3>1. Меню открытого чата</h3><p>В <a href="https://macos.telegram.org/" target="_blank" rel="noopener">Telegram для macOS</a> откройте диалог и нажмите на три точки справа вверху. Выберите <b>Export Chat History…</b> или «Экспорт истории чата».</p>
+              <button class="shot macShot" aria-label="Увеличить меню Telegram для macOS"><img src="./guide/mac-menu.png" alt="Пункт Export Chat History в меню Telegram для macOS над пунктом Auto-Delete Messages"></button>
+              <small>Если в окне можно выбрать JSON, используйте вкладку Telegram Desktop.</small>
+            </article>
+            <article><h3>2. Даты и вложения</h3>
+              <p>В <b>From</b> поставьте <b>1 января <span class="yearNow">2026</span></b>, в <b>To</b> оставьте <b>Present</b>. Отключите <b>Media</b> до 0/7. Выберите папку в Folder и нажмите Export.</p>
+              <div class="macUI" aria-label="Пример настроек экспорта Telegram для macOS">
+                <div class="macTitle">Export Chat</div>
+                <div class="macRow"><span>Media <em>0/7 ﹀</em></span><i></i></div>
+                <div class="macSection">DATE RANGE</div>
+                <div class="range"><div class="macRow"><span>From</span><strong>Jan 1, <span class="yearNow">2026</span> ›</strong></div><div class="macRow"><span>To</span><em>Present ›</em></div></div>
+                <div class="macSection">SAVE TO</div>
+                <div class="macRow"><span>Folder</span><em>Downloads ›</em></div>
+                <button class="macRow" id="encrypt" role="switch" aria-checked="false"><span>Encrypt Export</span><i></i></button>
+                <div class="macExport">Export</div>
+              </div>
+              <small>Это схема. Переключите Encrypt Export в примере, чтобы увидеть нужный способ импорта.</small>
+            </article>
+            <article><h3>3. Папка целиком</h3>
+              <div id="plainFolder"><p>Если <b>Encrypt Export</b> выключен, пароль не нужен. Когда Telegram закончит, откройте папку в Finder и выберите её здесь.</p><div class="tree"><b>Telegram Export</b><span>├─ messages.html<br>├─ messages2.html<br>└─ …</span></div></div>
+              <div id="secureFolder" hidden><p>Если <b>Encrypt Export</b> включён, скопируйте пароль при старте. Дождитесь окончания и нажмите <b>Show in Finder</b>. Выберите всю папку, затем введите пароль экспорта здесь.</p><div class="tree"><b>Telegram Export</b><span>├─ Telegram Export.html<br>└─ data/</span></div></div>
               <button class="primary chooseFolder"><svg><use href="#folder"/></svg>Выбрать папку</button>
+              <p>Не выбирайте один Telegram Export.html. Зашифрованные сообщения лежат в data. Не передавайте пароль другим людям.</p>
             </article>
           </div>
+          <div id="phone" class="steps" hidden>
+            <article><h3>1. Начните на компьютере</h3><p>В Telegram на iPhone, Android и в веб-версии стандартной выгрузки одного чата может не быть. Откройте <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a> на компьютере и войдите в свой аккаунт.</p></article>
+            <article><h3>2. Выберите период</h3><p>В чате нажмите <b>⋮ → Экспорт истории чата</b>. Укажите период с <b>1 января <span class="yearNow">2026</span></b> по сегодня. Выберите JSON без вложений. На Mac можно воспользоваться инструкцией для macOS.</p></article>
+            <article><h3>3. Перенесите файл</h3><p>Передайте на свой телефон result.json или ZIP с целой папкой. Например, через AirDrop. Сохраните файл на устройстве, откройте эту страницу и выберите его.</p><button class="primary pick"><svg><use href="#up"/></svg>Выбрать файл</button></article>
+          </div>
           <small id="credit">Снимки Telegram Desktop из <a href="https://github.com/TrueConf/telegram-trueconf-migration/blob/main/README-ru.md" target="_blank" rel="noopener">руководства TrueConf</a>. Названия пунктов зависят от версии приложения.</small>
+          <details><summary>Нет пункта экспорта или Telegram просит подождать</summary>
+            <p>Откройте обычный облачный диалог в установленном на компьютере приложении. Если в вашем клиенте нет пункта экспорта, попробуйте актуальный <a href="https://desktop.telegram.org/" target="_blank" rel="noopener">Telegram Desktop</a>. Секретные чаты не синхронизируются как облачные.</p>
+            <p>После нового входа в Desktop Telegram может попросить подтвердить экспорт на другом устройстве или подождать до 24 часов. Следуйте подсказке в приложении. <a href="https://bugs.telegram.org/c/60/7" target="_blank" rel="noopener">Инструкция Telegram ↗</a></p>
+          </details>
+          <details><summary>Как получить итоги за прошлый год?</summary><p>Поставьте начало на 1 января нужного года. Если в экспорте несколько лет, откройте «Настроить итоги» и выберите год. Сообщения вне выбранного года не попадут в расчёт.</p></details>
           <details><summary>Что происходит с перепиской?</summary><p>Файлы и пароль обрабатываются в памяти браузера. Мы не отправляем их на сервер, не подключаем аналитику и не сохраняем историю. Кнопка «Другой чат» завершает обработку и очищает результат. Скачанные карточки остаются у вас.</p></details>
-          <details><summary>Можно открыть на телефоне?</summary><p>Сделайте экспорт на компьютере. Перенесите result.json или ZIP с папкой на свой телефон и выберите файл. Для большого архива лучше подойдёт компьютер.</p></details>
           <details><summary>Нужно ли скачивать сами голосовые?</summary><p>Нет. Подсчёт идёт по типам сообщений и длительности, если она указана в экспорте. Аудио не воспроизводится и не расшифровывается. Если времени нет, покажем только количество записей.</p></details>
         </div>
       </section>
@@ -95,7 +123,11 @@
         </div>
         <div class="actions">
           <button class="primary" id="save"><svg><use href="#downloadIcon"/></svg>Сохранить PNG</button>
-          <button class="secondary" id="saveAll">Все в ZIP</button>
+          <button class="secondary" id="share">Скопировать</button>
+        </div>
+        <div class="shortcuts">
+          <button id="sheets"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Быстрый экспорт</button>
+          <button id="saveAll">Все в ZIP</button>
         </div>
         <button id="settings">Настроить итоги</button>
         <a id="numbers" href="#details">Сравнить в таблице ↓</a>
@@ -108,13 +140,14 @@
         <details><summary>Как мы считали</summary>
           <p>Одна запись истории — одно сообщение. Служебные события и повторяющиеся идентификаторы исключены. Если авторов больше двух, в таблице отдельно показаны двое самых активных, а в сумме учтены все. Для HTML без идентификаторов участники определяются по отображаемому имени.</p>
           <p>Дни и часы определяются по датам в выгрузке. Серия — дни подряд хотя бы с одним сообщением. В графике за несколько лет одноимённые месяцы складываются. Быстрый ответ — сообщение в течение 60 секунд после сообщения другого автора. Явный ответ — сообщение, которое Telegram связал с предыдущим через «Ответить».</p>
-          <p>В длительность входят только записи с известным временем. Пересланные сообщения можно исключить. Слова считаются по тексту и подписям без пересылок, ссылок и @упоминаний. Общие короткие слова отсекаются для рейтинга. Повторы фраз сравниваются без регистра и пунктуации. При включённых цитатах берутся две короткие реплики разных авторов за самый активный день.</p>
+          <p>В длительность входят только записи с известным временем. Пересланные сообщения можно исключить. Слова считаются по тексту и подписям без пересылок, ссылок и @упоминаний. Общие короткие слова отсекаются для рейтинга. Повторы фраз сравниваются без регистра и пунктуации. Для эмодзи считаются сообщения, в которых они встречались, а не количество повторов подряд. При включённых цитатах берутся две короткие реплики разных авторов за самый активный день.</p>
         </details>
       </section>
     </section>
   </main>
   <footer class="frame"><span>Независимый проект. Не связан с Telegram.</span><a href="https://github.com/shlgd/telegram-chat-wrapped" target="_blank" rel="noopener">Исходный код ↗</a></footer>
   <div id="drop" hidden>Отпустите файл или папку</div>
+  <div id="toast" role="status" hidden></div>
   <dialog id="modal"><button class="close" aria-label="Закрыть">×</button><div id="modalBody"></div></dialog>
   <dialog id="preferences">
     <button class="close" aria-label="Закрыть">×</button><h2>Ваши итоги</h2>

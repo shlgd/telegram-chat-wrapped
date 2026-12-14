@@ -1,4 +1,4 @@
-import {clock,date,DAY,num,plural,seconds,type Stats} from './stats'
+import {hms,clock,date,DAY,num,plural,seconds,type Stats} from './stats'
 export type Style = 'pop'|'night'|'mono'
 export type Card={
   title:string,body:string,number:string,caption:string,
@@ -10,7 +10,7 @@ const msg=(n:number)=>plural(n,'сообщение','сообщения','соо
 const day=(n:number)=>plural(n,'день','дня','дней')
 export function cards(s:Stats, anonymous:boolean):Card[]{
   const t=s.totals, both=s.people.slice(0,2), year=s.year?String(s.year):String(new Date(s.first).getUTCFullYear())+'–'+new Date(s.last).getUTCFullYear()
-  const names=both.map((p,i)=>anonymous?'Участник '+(i+1):p.name.split(' ')[0].slice(0,24))
+  const names=both.map((p,i)=>anonymous?'Участник '+(i+1):p.name.split(' ')[0].slice(0,17))
   if(names[0]===names[1]){names[0]+=' 1';names[1]+=' 2'}
   const span=date(s.first,!s.year)+' — '+date(s.last,!s.year)
   const list:Card[]=[]
@@ -39,8 +39,8 @@ export function cards(s:Stats, anonymous:boolean):Card[]{
     push({title:'Всё, чат понесло',number:num(s.burst),caption:msg(s.burst)+' за 10 минут',type:'burst',
       body:date(s.burstTime,true)+', с '+when+'. Каждая точка — одно сообщение.',values:s.burstAuthors,names})
   }
-  if(s.quotes.length===2)push({title:'В тот самый день',number:'',caption:'',body:date(s.peak,true),type:'quote',quotes:s.quotes.map(q=>q.text)})
-  push({title:'Час пик',number:clock(s.hour),caption:'до '+clock((s.hour+1)%24),body:num(s.hours[s.hour])+' '+msg(s.hours[s.hour])+' за этот час. С полуночи до шести утра — '+num(t.night)+'.',type:'chart',values:s.hours,labels:s.hours.map((_,i)=>i%4?'':String(i).padStart(2,'0'))})
+  if(s.quotes.length===2)push({title:'В тот самый день',number:'',caption:'',body:date(s.peak,true),type:'quote',quotes:s.quotes.map(q=>q.text),names:s.quotes.map(q=>names[q.who]||(anonymous?'Другой автор':q.name.split(' ')[0])),values:s.quotes.map(q=>q.who)})
+  push({title:'Час пик',number:clock(s.hour),caption:'до '+clock((s.hour+1)%24),body:num(s.hours[s.hour])+' '+msg(s.hours[s.hour])+' в этот час. С полуночи до шести утра — '+num(t.night)+'.',type:'chart',values:s.hours,labels:s.hours.map((_,i)=>i%4?'':String(i).padStart(2,'0'))})
   if(both.length===2&&(t.night||t.morning)){
     const [a,b]=both
     compare('Совы или жаворонки?',[
@@ -49,20 +49,20 @@ export function cards(s:Stats, anonymous:boolean):Card[]{
       'Быстрый ответ — новое сообщение в течение минуты после смены автора.')
   }
   if(t.voice){
-    const time=t.known?seconds(t.seconds):num(t.voice)
+    const time=t.known?hms(t.seconds):num(t.voice)
     const note=t.known<t.voice?'Длительность указана у '+num(t.known)+' из '+num(t.voice)+' записей.':'Самое длинное — '+seconds(s.maxVoice)+'. В среднем — '+seconds(t.seconds/t.known)+'.'
-    push({title:'Можно слушать как подкаст',number:time,caption:t.known?num(t.voice)+' '+plural(t.voice,'голосовое','голосовых','голосовых'):plural(t.voice,'голосовое','голосовых','голосовых'),body:t.known?note:'Telegram не указал длительность в этом экспорте.',type:'voice'})
+    push({title:s.year?'Голосом за год':'Время в голосовых',number:time,caption:t.known?num(t.voice)+' '+plural(t.voice,'голосовое','голосовых','голосовых'):plural(t.voice,'голосовое','голосовых','голосовых'),body:t.known?note:'Telegram не указал длительность в этом экспорте.',type:'voice'})
   }
   if(t.voice&&both.length===2){
     const [a,b]=both
-    const duration=(p:typeof a)=>p.known?seconds(p.seconds):p.voice?'нет данных':'—'
-    const longest=(p:typeof a)=>p.known?seconds(p.longest):'—'
+    const duration=(p:typeof a)=>p.known?hms(p.seconds):p.voice?'нет данных':'—'
+    const longest=(p:typeof a)=>p.known?hms(p.longest):'—'
     let note=t.known?'Рекорд за день — '+seconds(t.voiceDay)+', '+date(t.bestDay,!s.year)+'.':'Длительность не указана в экспорте.'
     if(t.known===t.voice&&(a.voice-b.voice)*(a.longest-b.longest)<0)
       note='Самое длинное голосовое отправил тот, кто реже записывал их.'
     if(t.known>0&&t.known<t.voice)note='Сумма и рекорд — только по записям с известной длительностью.'
     compare('Кому микрофон?',[
-      ['Голосовых',num(a.voice),num(b.voice)],['Общее время',duration(a),duration(b)],['Самое длинное',longest(a),longest(b)]],note)
+      ['Голосовых',num(a.voice),num(b.voice)],['Всего · ч : мин : с',duration(a),duration(b)],['Рекорд · ч : мин : с',longest(a),longest(b)]],note)
   }
   if(t.stickers)push({title:'Вместо тысячи слов',number:num(t.stickers),caption:plural(t.stickers,'стикер','стикера','стикеров'),body:s.stickerTop.length?'Эмодзи самых частых стикеров. Один эмодзи может быть у разных картинок.':'Вложения остались за кадром. Количество видно по отметкам в чате.',type:'sticker',labels:s.stickerTop.map(([x])=>x)})
   if(both.length===2&&t.stickers+t.photos+t.rounds){
@@ -78,13 +78,13 @@ export function cards(s:Stats, anonymous:boolean):Card[]{
     const [a,b]=both
     compare('Узнаёшь по одной фразе?',[
       ['Частая реплика','«'+a.phrase+'»','«'+b.phrase+'»'],['Раз в переписке',num(a.phraseCount),num(b.phraseCount)],
-      ['Любимый эмодзи',a.emoji||'—',b.emoji||'—']],
+      ['Частый эмодзи',a.emoji||'—',b.emoji||'—']],
       'Короткие сообщения из двух–пяти слов, без пересылок, с учётом повторов.')
   }else if(s.phrases.length){
     const [phrase,n]=s.phrases[0]
     push({title:'Фраза на повторе',number:'«'+phrase+'»',caption:num(n)+' '+plural(n,'раз','раза','раз'),body:'Так писали целым сообщением. Регистр и знаки препинания не учитывали.',type:'star'})
   }
-  if(s.emoji.length&&!both.every(p=>p.phrase))push({title:'Наши эмоции',number:'',caption:'',body:'Эмодзи в тексте сообщений, без реакций и пересылок.',type:'list',rows:s.emoji.map(([w,n])=>[w,num(n)])})
+  if(s.emoji.length&&!both.every(p=>p.phrase))push({title:'Наши эмоции',number:'',caption:'',body:'Считаем сообщения с этим эмодзи, без реакций и пересылок.',type:'list',rows:s.emoji.map(([w,n])=>[w,num(n)])})
   push({title:'Это всё мы',number:year,caption:'',body:span,type:'final',rows:[['Сообщения',num(t.count)],['Дни на связи',num(s.days)],['Серия дней',num(s.streak)],['Час пик',clock(s.hour)],...(t.voice?[['Голосовые',num(t.voice)] as [string,string]]:[])]})
   return list
 }
@@ -165,10 +165,14 @@ function wrap(c:C,s:string,y:number,sz:number,color:string,width=880,face=text,w
 }
 function texture(c:C,w:number,h:number){
   const pixels=c.getImageData(0,0,w,h),d=pixels.data
+  const grain=new Int8Array(96*96)
   let seed=92
-  for(let i=0;i<d.length;i+=4){
+  for(let j=0;j<grain.length;j++){
     seed=Math.imul(seed,1664525)+1013904223|0
-    const n=(seed>>>28)-7
+    grain[j]=((seed>>>29)-4)
+  }
+  for(let i=0;i<d.length;i+=4){
+    const n=grain[((i/4%w)%96)+Math.floor(i/4/w)%96*96]
     d[i]+=n;d[i+1]+=n;d[i+2]+=n
   }
   c.putImageData(pixels,0,0)
@@ -202,13 +206,14 @@ export function hero(canvas:HTMLCanvasElement){
   cover(c,String(new Date().getFullYear()),lilac,ink,yellow,orange,true)
   texture(c,1080,1370)
 }
-export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='pop',demo=false){
+export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='pop',demo=false,small=false){
   const page=deck[i],{type,rows=[],values=[],labels=[]}=page
-  canvas.width=1080;canvas.height=1920
+  canvas.width=small?270:1080;canvas.height=small?480:1920
   const c=canvas.getContext('2d')!
+  if(small)c.scale(.25,.25)
   const [baseBg,baseFg,a,b]=style==='night'?[ink,milk,[green,lilac,pink,yellow][i%4],orange]:
     style==='mono'?[milk,ink,'#a5c4ff','#ece1cd']:pop[i%pop.length]
-  const bg=type==='compare'&&baseBg===orange?'#ffe3cf':baseBg
+  const bg=['compare','burst','quote'].includes(type)&&[orange,yellow].includes(baseBg)?'#ffe3cf':baseBg
   const fg=baseFg
   c.fillStyle=bg;c.fillRect(0,0,1080,1920)
   if(type==='cover'){
@@ -219,15 +224,15 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
     wrap(c,page.title,325,76,fg,935,display,800,1.08)
     if(type==='compare'){
       const pairNames=page.names!
-      buddy(c,302,602,.59,-.18,yellow,false,true)
-      buddy(c,779,602,.59,.19,orange,true,true)
+      buddy(c,302,580,.59,-.18,yellow,false,true)
+      buddy(c,779,580,.59,.19,orange,true,true)
       pairNames.forEach((name,j)=>label(c,name,j?778:302,780,48,fg,422,text,800))
       page.pairs!.forEach(([name,left,right],j)=>{
         const y=897+j*188
         label(c,name,540,y,38,fg,838,text,600)
         rect(c,73,y+42,453,102,51,yellow);rect(c,554,y+42,453,102,51,orange)
-        label(c,left,299,y+96,57,ink,404,text,800)
-        label(c,right,780,y+96,57,ink,404,text,800)
+        label(c,left,299,y+96,59,ink,385,text,800)
+        label(c,right,780,y+96,59,ink,385,text,800)
       })
     }else if(type==='burst'){
       label(c,page.number,540,633,199,fg,930)
@@ -255,13 +260,24 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
         if(labels[j])label(c,labels[j],x+step/2,1350,28,fg,67,text)
       })
     }else if(type==='voice'){
-      label(c,page.number,540,647,180,fg)
-      label(c,page.caption,540,813,59,fg,895,text)
+      if(page.number.includes(':')){
+        const digits=page.number.split(':')
+        const units=['часов','минут','секунд']
+        const singular=['час','минута','секунда'],few=['часа','минуты','секунды']
+        const scale=Math.min(143,399/Math.max(3,digits[0].length))
+        digits.forEach((v,j)=>{
+          const x=222+j*318
+          rect(c,x-143,488,286,320,49,fg)
+          label(c,v,x,618,scale,bg,251,display,800)
+          label(c,plural(Number(v),singular[j],few[j],units[j]),x,738,43,bg,232,text,600)
+        })
+      }else label(c,page.number,540,632,192,fg)
+      label(c,page.caption,540,936,58,fg,905,text)
       for(let j=0;j<39;j++){
-        const h=48+Math.abs(Math.sin(j*.77)*Math.cos(j*.17))*349
-        rect(c,84+j*24,1144-h/2,15,h,8,j<25?fg:a)
+        const h=48+Math.abs(Math.sin(j*.77)*Math.cos(j*.17))*301
+        rect(c,84+j*24,1231-h/2,15,h,8,j<25?fg:a)
       }
-      dot(c,690,1144,39,b);dot(c,690,1144,18,ink)
+      dot(c,690,1231,39,b);dot(c,690,1231,18,ink)
     }else if(type==='duo'){
       buddy(c,321,665,.76,-.15,yellow,false,true)
       buddy(c,743,665,.76,.14,orange,true,true)
@@ -287,9 +303,12 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
       })
     }else if(type==='quote'){
       page.quotes!.forEach((q,j)=>{
-        const y=j?1190:739
-        rect(c,j?146:54,y-190,880,380,73,j?b:a)
-        c.save();c.translate(j?46:-46,0);wrap(c,q,y,49,ink,806,text,700);c.restore()
+        const y=j?1203:715
+        const hue=values[j]===0?yellow:values[j]===1?orange:milk
+        rect(c,j?146:54,y-201,880,402,73,hue)
+        c.save();c.translate(j?46:-46,0)
+        label(c,page.names![j],540,y-133,42,ink,735,text,800)
+        wrap(c,q,y+37,47,ink,772,text,600);c.restore()
       })
     }else{
       label(c,page.number,540,665,234,fg,946)
@@ -318,6 +337,6 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
     rect(c,76+j*w,1787,w-9,12,6,fg)
   })
   c.globalAlpha=1
-  texture(c,1080,1920)
-  canvas.setAttribute('aria-label',[page.title,page.number,page.caption,page.body,...rows.flat(),...(page.quotes||[])].join(' '))
+  if(!small)texture(c,1080,1920)
+  canvas.setAttribute('aria-label',[page.title,page.number,page.caption,page.body,...rows.flat(),...(page.pairs||[]).flat(),...(page.names||[]),...(page.quotes||[])].join(' '))
 }

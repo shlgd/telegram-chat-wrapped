@@ -94,3 +94,16 @@ test('Смешанная длительность и отсутствие пер
   assert.equal(hidden.people[0].phrase,'')
   assert.equal(hidden.words.length,0)
 })
+test('Не выдаём незавершённую выгрузку за целый чат',async()=>{
+  const selection=await inspect([new File(['<html><body>'+html(1,'Photo','photo')],'messages.html')])
+  await assert.rejects(selection.groups[0].read(),/окончания экспорта/)
+})
+test('Рейтинг эмодзи учитывает сообщения, а не повторы внутри одного',()=>{
+  const s=analyze(parseJson(['😎😎😎😎','🌻','🌻'].map((text,id)=>({...sample,id,text}))),options)
+  assert.deepEqual(s.emoji,[['🌻',2],['😎',1]])
+})
+test('Время корректно для нуля и для тысяч часов',async()=>{
+  const {hms}=await import('../src/stats')
+  assert.equal(hms(0),'00:00:00')
+  assert.equal(hms(1234*3600+181),'1234:03:01')
+})

@@ -111,6 +111,8 @@ async function groupsFrom(files:Entry[],password?:string):Promise<Group[]>{
       const rows:Message[]=[]
       for(const [index,file] of selected.entries()){
         const text=await file.read()
+        if(/<html(?:\s|>)/i.test(text)&&!/<\/html>\s*$/i.test(text))
+          throw new InputError('Файл истории обрывается. Дождитесь окончания экспорта в Telegram и откройте готовую папку заново.')
         if(text.includes('id="tgx-config"'))throw new InputError(broken)
         if(number(file)!==index+1||index===selected.length-1&&new RegExp('href=["\'](?:\\./)?messages'+(index+2)+'\\.html','i').test(text))
           throw new InputError('Похоже, не хватает страниц. Выберите всю папку или все файлы messages*.html вместе.')

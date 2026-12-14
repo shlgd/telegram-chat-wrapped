@@ -52,13 +52,22 @@ document.querySelectorAll<HTMLButtonElement>('.shot').forEach(b=>b.onclick=()=>{
   img.className='large';pop('','',img)
 })
 document.querySelectorAll<HTMLButtonElement>('[data-guide]').forEach(b=>b.onclick=()=>{
-  const mac=b.dataset.guide==='mac'
-  $('mac').hidden=!mac;$('desktop').hidden=mac;$('credit').hidden=mac
+  const tab=b.dataset.guide
+  for(const name of ['mac','desktop','phone'])$(name).hidden=name!==tab
+  $('credit').hidden=tab!=='desktop'
   document.querySelectorAll('[data-guide]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)))
 })
+document.querySelectorAll('.yearNow').forEach(e=>e.textContent=String(new Date().getFullYear()))
+const tab=/iPhone|Android|iPad/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform)?'phone':/Mac/.test(navigator.platform)?'mac':'desktop'
+document.querySelector<HTMLButtonElement>('[data-guide='+tab+']')!.click()
+btn('encrypt').onclick=()=>{
+  const active=btn('encrypt').getAttribute('aria-checked')!=='true'
+  btn('encrypt').setAttribute('aria-checked',String(active))
+  $('plainFolder').hidden=active;$('secureFolder').hidden=!active
+}
 const pick=()=>input('files').click(),folder=()=>input('directory').click()
 btn('filesBtn').onclick=pick;btn('folderBtn').onclick=folder
-document.querySelector<HTMLButtonElement>('.pick')!.onclick=pick
+document.querySelectorAll<HTMLButtonElement>('.pick').forEach(b=>b.onclick=pick)
 document.querySelector<HTMLButtonElement>('.chooseFolder')!.onclick=folder
 for(const id of ['directory','files']){
   input(id).onchange=()=>{
@@ -174,7 +183,7 @@ async function result(data:Stats){
   await ready
   stats=data;deck=cards(data,anonymous)
   $('home').hidden=true;$('report').hidden=false
-  btn('restart').hidden=false;$('guideLink').hidden=true
+  btn('restart').hidden=false;$('miniExport').hidden=false;$('guideLink').hidden=true
   $('rail').replaceChildren()
   deck.forEach((card,i)=>{
     const b=element('button');b.title=card.title;b.setAttribute('aria-label',card.title);b.onclick=()=>show(i);$('rail').append(b)
@@ -287,3 +296,58 @@ btn('saveAll').onclick=async()=>{
     if(!aborted){download(blob,'chat-'+(stats?.year||'all')+'.zip');dismiss()}
   }catch{pop('ZIP не создан','Попробуйте сохранить нужные карточки по одной.')}
 }
+
+let timer:number
+function toast(message:string){
+  const el=$('toast')
+  el.textContent=message;el.hidden=false
+  window.clearTimeout(timer)
+  timer=window.setTimeout(()=>el.hidden=true,2200)
+}
+const nativeShare=typeof navigator.share==='function'&&Boolean(navigator.canShare?.({files:[new File(['test'],'test.png',{type:'image/png'})]}))
+btn('share').textContent=nativeShare?'Поделиться':'Скопировать'
+btn('share').hidden=!nativeShare&&(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')
+btn('share').onclick=async()=>{
+  try{
+    if(nativeShare){
+      const name=fileName(position)
+      const file=new File([await png(story)],name,{type:'image/png'})
+      await navigator.share({files:[file]})
+    }else{
+      await navigator.clipboard.write([new ClipboardItem({'image/png':png(story)})])
+      toast('Карточка скопирована')
+    }
+  }catch(err){
+    if(err instanceof Error&&err.name==='AbortError')return
+    toast('Попробуйте «Сохранить PNG»')
+  }
+}
+function exportGrid(){
+  const grid=element('div')
+  grid.className='miniGrid'
+  for(const [i,page] of deck.entries()){
+    const item=element('div'),open=element('button'),thumbnail=element('canvas')
+    draw(thumbnail,deck,i,style,isDemo,true)
+    open.className='preview'
+    open.setAttribute('aria-label','Открыть · '+page.title)
+    open.append(thumbnail);open.onclick=()=>{dismiss();show(i)}
+    const save=element('button','↓ PNG')
+    save.setAttribute('aria-label','Сохранить · '+page.title);save.className='miniSave'
+    save.onclick=async()=>{
+      save.disabled=true
+      try{
+        const full=element('canvas')
+        draw(full,deck,i,style,isDemo)
+        const blob=await png(full)
+        download(blob,fileName(i))
+        save.textContent='✓ PNG'
+        full.width=0
+      }catch{save.textContent='Ещё раз'}
+      finally{save.disabled=false}
+    }
+    item.append(open,save);grid.append(item)
+  }
+  pop('Быстрый экспорт','Нажмите ↓ PNG под любой карточкой. Нажатие на саму картинку откроет её крупно.',grid)
+  modal.scrollTop=0
+}
+btn('sheets').onclick=btn('miniExport').onclick=exportGrid

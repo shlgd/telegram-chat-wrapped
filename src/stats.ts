@@ -96,7 +96,7 @@ export function analyze(all:Message[],o:Options){
     const personal=byPhrase.get(m.author)!,icons=byEmoji.get(m.author)!
     for(const word of tokens)if(word.length>=3&&word.length<=22&&!stop.has(word))increment(words,word)
     if(tokens.length>=2&&tokens.length<=5&&tokens.join(' ').length<=32&&!/[\d@/]/.test(m.text)){increment(phrases,tokens.join(' '));increment(personal,tokens.join(' '))}
-    for(const emoji of text.match(/\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*/gu)||[]){increment(emojis,emoji);increment(icons,emoji)}
+    for(const emoji of new Set(text.match(/\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*/gu)||[])){increment(emojis,emoji);increment(icons,emoji)}
   }
   for(const [author,p] of people){
     const frequent=top(byPhrase.get(author)||new Map<string,number>(),1)[0]
@@ -107,13 +107,14 @@ export function analyze(all:Message[],o:Options){
   const main=[...people.entries()].sort((a,b)=>b[1].count-a[1].count).slice(0,2).map(x=>x[0])
   const burstAuthors=rows.slice(burstAt,burstAt+burst).map(m=>main.indexOf(m.author))
   const [peak,count]=top(days,1)[0]
-  const quotes:{name:string,text:string,time:number}[]=[]
+  const quotes:{name:string,text:string,time:number,who:number}[]=[]
   if(o.quotes){
-    const candidates=rows.filter(m=>Math.floor(m.time/DAY)===peak&&!m.forwarded&&m.text.length>=5&&m.text.length<=90&&!/[\d@/]|https?:|www\./i.test(m.text))
+    const candidates=rows.filter(m=>Math.floor(m.time/DAY)===peak)
+    const eligible=(m:Message)=>!m.forwarded&&m.text.length>=4&&m.text.length<=74&&!/[\d@/]|https?:|www\./i.test(m.text)
     for(let i=1;i<candidates.length;i++){
       const a=candidates[i-1],b=candidates[i]
-      if(a.author!==b.author&&b.time-a.time<=180000){
-        for(const m of [a,b])quotes.push({name:m.name,text:m.text,time:m.time})
+      if(eligible(a)&&eligible(b)&&a.author!==b.author&&b.time-a.time<=180000){
+        for(const m of [a,b])quotes.push({name:m.name,text:m.text,time:m.time,who:main.indexOf(m.author)})
         break
       }
     }
@@ -127,6 +128,10 @@ export function analyze(all:Message[],o:Options){
 export type Stats=ReturnType<typeof analyze>
 export const num=(n:number)=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')
 export const date=(n:number,year=false)=>new Intl.DateTimeFormat('ru',{day:'numeric',month:'long',year:year?'numeric':undefined,timeZone:'UTC'}).format(n).replace(' г.','')
+export function hms(t:number){
+  const n=Math.round(t)
+  return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':')
+}
 export const clock=(h:number)=>String(h).padStart(2,'0')+':00'
 export function seconds(t:number){
   t=Math.round(t)
