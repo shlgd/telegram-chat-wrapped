@@ -25,10 +25,10 @@ self.onmessage=async({data})=>{
       self.postMessage({kind:'years',years:current.years,skipped:current.skipped,format:group.format})
     }else if(data.action==='analyze'&&current){
       const stats=analyze(current.rows,data.options)
-      self.postMessage({kind:'result',stats})
+      self.postMessage({kind:'result',stats,requestId:data.requestId})
     }
   }catch(err){
     const message=err instanceof InputError?err.message:'Не удалось прочитать данные. Проверьте формат и выберите целую папку экспорта или result.json.'
-    self.postMessage({kind:err instanceof NeedPassword?'password':'error',message,step:data.action})
+    self.postMessage({kind:err instanceof NeedPassword?'password':'error',message,step:data.action,requestId:data.requestId})
   }
 }

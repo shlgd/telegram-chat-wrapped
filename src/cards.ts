@@ -1,20 +1,43 @@
 import {hms,clock,date,DAY,num,plural,seconds,type Stats} from './stats'
 export type Style = 'pop'|'night'|'mono'
 export type Card={
-  title:string,body:string,number:string,caption:string,
-  type:'cover'|'duo'|'chart'|'voice'|'list'|'sticker'|'star'|'quote'|'final'|'compare'|'burst',
+  title:string,body:string,number:string,caption:string,period?:string,
+  type:'cover'|'duo'|'chart'|'voice'|'list'|'sticker'|'star'|'quote'|'final'|'compare'|'burst'|'cloud'|'week'|'laugh'|'dictionary',
   values?:number[],labels?:string[],rows?:[string,string][],quotes?:string[],unit?:string, pairs?:[string,string,string][],names?:string[]
 }
 const months=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек']
+const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс']
+const monthNames=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь']
 const msg=(n:number)=>plural(n,'сообщение','сообщения','сообщений')
 const day=(n:number)=>plural(n,'день','дня','дней')
-export function cards(s:Stats, anonymous:boolean):Card[]{
+const times=(n:number)=>plural(n,'раз','раза','раз')
+export function shortName(name:string,max=17){
+  const parts=Array.from(name)
+  return parts.length>max?parts.slice(0,max-1).join('').replace(/[\u200d\ufe0f]+$/u,'')+'…':name
+}
+function weekCard(week:number[]):Card{
+  const n=Math.max(...week),i=week.indexOf(n),h=i%24
+  const ties=week.filter(v=>v===n).length
+  const period=[weekdays[Math.floor(i/24)],String(h).padStart(2,'0')+'–'+String((h+1)%24).padStart(2,'0')]
+  return {type:'week',title:'Режим чата',caption:ties===1?'Самый шумный час недели':'Один из пиков недели',
+    values:week,number:num(n),unit:msg(n),labels:period,
+    body:ties===1?'Цветом выделен самый активный час.':'Одинаковый максимум у '+num(ties)+' '+plural(ties,'часа','часов','часов')+'.'}
+}
+function laughterCard(s:Stats):Card{
+  const values=s.laughMonths,max=Math.max(...values),i=values.indexOf(max)
+  const winners=monthNames.filter((_,index)=>values[index]===max)
+  const peak=winners.length===1?'Пик — '+monthNames[i]+', '+num(max)+' '+msg(max)+'.':
+    winners.length===2?'Пик — '+winners.join(' и ')+', по '+num(max)+'.':'Пиковых месяцев — '+winners.length+'. В каждом по '+num(max)+'.'
+  return {type:'laugh',title:'Смех в чате',caption:msg(s.totals.laughs)+' со смехом',number:num(s.totals.laughs),
+    values,body:peak,unit:'«Хаха», «ахах», «хехе», 😂 или 🤣'}
+}
+export function cards(s:Stats, anonymous:boolean,allExamples=false):Card[]{
   const t=s.totals, both=s.people.slice(0,2), year=s.year?String(s.year):String(new Date(s.first).getUTCFullYear())+'–'+new Date(s.last).getUTCFullYear()
-  const names=both.map((p,i)=>anonymous?'Участник '+(i+1):p.name.split(' ')[0].slice(0,17))
+  const names=both.map((p,i)=>anonymous?'Участник '+(i+1):shortName(p.name.split(' ')[0]))
   if(names[0]===names[1]){names[0]+=' 1';names[1]+=' 2'}
   const span=date(s.first,!s.year)+' — '+date(s.last,!s.year)
   const list:Card[]=[]
-  const push=(c:Card)=>list.push(c)
+  const push=(c:Card)=>list.push({...c,period:year})
   push({title:'Наш год в чате',body:span,number:year,caption:s.year?'Наш год в чате':'Вся переписка',type:'cover'})
   push({title:'Столько всего сказано',number:num(t.count),caption:msg(t.count),body:'В среднем '+num(t.count/s.days)+' за день, когда в чате кто-то писал.',type:'star'})
   if(both.length>1){
@@ -41,6 +64,7 @@ export function cards(s:Stats, anonymous:boolean):Card[]{
   }
   if(s.quotes.length===2)push({title:'В тот самый день',number:'',caption:'',body:date(s.peak,true),type:'quote',quotes:s.quotes.map(q=>q.text),names:s.quotes.map(q=>names[q.who]||(anonymous?'Другой автор':q.name.split(' ')[0])),values:s.quotes.map(q=>q.who)})
   push({title:'Час пик',number:clock(s.hour),caption:'до '+clock((s.hour+1)%24),body:num(s.hours[s.hour])+' '+msg(s.hours[s.hour])+' в этот час. С полуночи до шести утра — '+num(t.night)+'.',type:'chart',values:s.hours,labels:s.hours.map((_,i)=>i%4?'':String(i).padStart(2,'0'))})
+  push(weekCard(s.week))
   if(both.length===2&&(t.night||t.morning)){
     const [a,b]=both
     compare('Совы или жаворонки?',[
@@ -67,24 +91,38 @@ export function cards(s:Stats, anonymous:boolean):Card[]{
   if(t.stickers)push({title:'Вместо тысячи слов',number:num(t.stickers),caption:plural(t.stickers,'стикер','стикера','стикеров'),body:s.stickerTop.length?'Эмодзи самых частых стикеров. Один эмодзи может быть у разных картинок.':'Вложения остались за кадром. Количество видно по отметкам в чате.',type:'sticker',labels:s.stickerTop.map(([x])=>x)})
   if(both.length===2&&t.stickers+t.photos+t.rounds){
     const [a,b]=both
-    compare('Кто шлёт стикеры?',[['Стикеров',num(a.stickers),num(b.stickers)],['Кружочков',num(a.rounds),num(b.rounds)],['Фотографий',num(a.photos),num(b.photos)]],
+    compare(t.stickers?'Кто шлёт стикеры?':'Фото и кружочки',[['Стикеров',num(a.stickers),num(b.stickers)],['Кружочков',num(a.rounds),num(b.rounds)],['Фотографий',num(a.photos),num(b.photos)]],
       t.roundKnown?'Известная длительность кружочков — '+seconds(t.roundSeconds)+'.':'Считаем отметки о вложениях. Сами файлы не нужны.')
   }
   const media:[string,number][]=[['Фотографии',t.photos],['Кружочки',t.rounds],['Видео',t.videos],['Стикеры',t.stickers],['GIF',t.gif],['Файлы',t.files],['Музыка',t.music]]
   const available=media.filter(x=>x[1]).sort((a,b)=>b[1]-a[1])
   if(available.length)push({title:'Чем делились',number:'',caption:'',body:t.roundKnown?'Кружочки с известной длительностью — '+seconds(t.roundSeconds)+'.':'По отметкам в экспорте Telegram.',type:'list',rows:available.slice(0,5).map(([k,v])=>[k,num(v)])})
-  if(s.words.length)push({title:'Наш словарь',number:'',caption:'',body:'Частые слова без ссылок, пересланных сообщений и части служебных слов.',type:'list',rows:s.words.map(([w,n])=>[w,num(n)])})
-  if(both.length===2&&both.every(p=>p.phrase)){
+  if(s.words.length){
+    const [word,n]=s.words[0]
+    push({title:'Карта слов',type:'cloud',number:'',caption:'Вот и поговорили',
+      rows:s.words.map(([w,k])=>[w,num(k)]),body:'«'+word+'» — '+num(n)+' '+times(n)+'.',unit:'Без ссылок и пересылок'})
+    if(both.length===2){
+      push({title:'Наш словарь',type:'dictionary',number:'',caption:'Кто сколько раз писал',names,
+        rows:s.words.slice(0,5).map(([w,k])=>[w,num(k)]),values:s.bySpeaker.slice(0,5).flat(),
+        body:s.people.length>2?'В сумме учтены все авторы, в цветных колонках — двое самых активных.':'Без пересылок, ссылок и часто встречающихся служебных слов.'})
+    }else if(s.words.length>1){
+      push({title:'Наш словарь',number:'',caption:'',body:'Сколько раз встречалось каждое слово.',type:'list',rows:s.words.slice(0,5).map(([w,k])=>[w,num(k)])})
+    }
+  }
+  if(t.laughs)push(laughterCard(s))
+  const pairedPhrases=both.length===2&&both.every(p=>p.phrase)
+  if(pairedPhrases){
     const [a,b]=both
     compare('Узнаёшь по одной фразе?',[
       ['Частая реплика','«'+a.phrase+'»','«'+b.phrase+'»'],['Раз в переписке',num(a.phraseCount),num(b.phraseCount)],
       ['Частый эмодзи',a.emoji||'—',b.emoji||'—']],
       'Короткие сообщения из двух–пяти слов, без пересылок, с учётом повторов.')
-  }else if(s.phrases.length){
+  }
+  if(s.phrases.length&&(!pairedPhrases||allExamples)){
     const [phrase,n]=s.phrases[0]
     push({title:'Фраза на повторе',number:'«'+phrase+'»',caption:num(n)+' '+plural(n,'раз','раза','раз'),body:'Так писали целым сообщением. Регистр и знаки препинания не учитывали.',type:'star'})
   }
-  if(s.emoji.length&&!both.every(p=>p.phrase))push({title:'Наши эмоции',number:'',caption:'',body:'Считаем сообщения с этим эмодзи, без реакций и пересылок.',type:'list',rows:s.emoji.map(([w,n])=>[w,num(n)])})
+  if(s.emoji.length&&(!pairedPhrases||allExamples))push({title:'Наши эмоции',number:'',caption:'',body:'Считаем сообщения с этим эмодзи, без реакций и пересылок.',type:'list',rows:s.emoji.map(([w,n])=>[w,num(n)])})
   push({title:'Это всё мы',number:year,caption:'',body:span,type:'final',rows:[['Сообщения',num(t.count)],['Дни на связи',num(s.days)],['Серия дней',num(s.streak)],['Час пик',clock(s.hour)],...(t.voice?[['Голосовые',num(t.voice)] as [string,string]]:[])]})
   return list
 }
@@ -98,13 +136,20 @@ type C=CanvasRenderingContext2D
 const TAU=Math.PI*2
 const display='"Unbounded Variable",sans-serif',text='"Onest Variable",sans-serif'
 export async function fonts(){
-  await Promise.all([document.fonts.load('800 64px '+display,'Год 2026'),document.fonts.load('600 64px '+text,'Год 2026'),document.fonts.load('800 64px '+text,'Год 2026')])
+  await Promise.allSettled([document.fonts.load('800 64px '+display,'Год Year 2026'),document.fonts.load('600 64px '+text,'Год Year 2026'),document.fonts.load('800 64px '+text,'Год Year 2026')])
 }
 function dot(c:C,x:number,y:number,r:number,color:string,ry=r){
   c.beginPath();c.ellipse(x,y,r,ry,0,0,TAU);c.fillStyle=color;c.fill()
 }
 function rect(c:C,x:number,y:number,w:number,h:number,r:number,color:string){
-  c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill()
+  c.beginPath()
+  if(c.roundRect)c.roundRect(x,y,w,h,r)
+  else{
+    const radius=Math.min(w/2,h/2,r)
+    c.moveTo(x+radius,y);c.arcTo(x+w,y,x+w,y+h,radius);c.arcTo(x+w,y+h,x,y+h,radius)
+    c.arcTo(x,y+h,x,y,radius);c.arcTo(x,y,x+w,y,radius);c.closePath()
+  }
+  c.fillStyle=color;c.fill()
 }
 function star(c:C,x:number,y:number,r:number,color:string,n=4,ratio=.33,angle=0){
   c.save();c.translate(x,y);c.rotate(angle);c.beginPath()
@@ -155,7 +200,19 @@ function wrap(c:C,s:string,y:number,sz:number,color:string,width=880,face=text,w
   c.font=weight+' '+sz+'px '+face
   const lines:string[]=[]
   let current=''
-  for(const word of s.split(' ')){
+  const units=s.replace(/(\d) (ч|мин|с|час|часа|часов|раз|раза|дня|дней)(?=[\s.,!]|$)/gu,'$1\u00a0$2')
+  // Balance short captions so a unit or a single word cannot hang alone.
+  const full=c.measureText(units).width
+  const parts=units.split(' ')
+  if(full>width&&full<width*2&&parts.length>1){
+    let best=Infinity,split=0
+    for(let i=1;i<parts.length;i++){
+      const a=c.measureText(parts.slice(0,i).join(' ')).width,b=c.measureText(parts.slice(i).join(' ')).width
+      if(Math.max(a,b)<=width&&Math.abs(a-b)<best){best=Math.abs(a-b);split=i}
+    }
+    if(split)lines.push(parts.slice(0,split).join(' '),parts.slice(split).join(' '))
+  }
+  if(!lines.length)for(const word of parts){
     const candidate=current?current+' '+word:word
     if(current&&c.measureText(candidate).width>width){lines.push(current);current=word}
     else current=candidate
@@ -206,6 +263,130 @@ export function hero(canvas:HTMLCanvasElement){
   cover(c,String(new Date().getFullYear()),lilac,ink,yellow,orange,true)
   texture(c,1080,1370)
 }
+// Allocate rows using the actual font metrics. Long words get a full row.
+// Each capsule stays inside its own rotated bounding box, even in a thumbnail.
+function cloud(c:C,page:Card,style:Style,fg:string){
+  const words=page.rows!,night=style==='night'
+  const fills=style==='mono'?[ink,'#a5c4ff','#ecc599','#eadfcc','#f8cb9d','#d5dffc','#d3c4f5']:
+    [night?milk:ink,orange,green,yellow,night?lilac:milk,milk,yellow]
+  label(c,page.title,540,291,106,fg)
+  label(c,page.caption,540,410,52,fg,914,text,640)
+  star(c,540,975,534,night?'#392a57':style==='mono'?'#f4ecda':'#c9b8ff',17,.77,.1)
+  const angles=[.048,.108,-.13,-.115,.096,-.055,.095]
+  const caps=[190,125,108,78,78,66,68]
+  c.font='800 100px '+display
+  const widths=words.map(([word])=>c.measureText(word).width/100)
+  const lines:number[][]=[]
+  const layout=words.length===2?[[0],[1]]:[[3,4],[0],[1,2],[5,6]]
+  for(const pair of layout){
+    const row=pair.filter(k=>k<words.length)
+    if(!row.length)continue
+    if(row.length===2&&row.some(k=>(widths[k]+.95)*38>448))lines.push(...row.map(k=>[k]))
+    else lines.push(row)
+  }
+  const maxAngle=lines.length>=5?.045:.14
+  const weights=lines.map(r=>Math.max(...r.map(k=>caps[k]))+32)
+  const gap=lines.length>4?15:22
+  const scale=Math.min(2,(934-gap*(lines.length-1))/weights.reduce((a,b)=>a+b,0))
+  const height=weights.reduce((a,b)=>a+b*scale,0)+(lines.length-1)*gap
+  let y=969-height/2
+  for(const [j,row] of lines.entries()){
+    const h=weights[j]*scale
+    const width=row.length===2?445:921
+    row.forEach((k,index)=>{
+      const x=row.length===2?(index?773:307):540
+      const angle=Math.sign(angles[k])*Math.min(maxAngle,Math.abs(angles[k]))
+      const cos=Math.cos(angle),sin=Math.abs(Math.sin(angle)),w=widths[k]+.94
+      const size=Math.min(caps[k]*(lines.length<3?1.18:1),width/(w*cos+1.6*sin),h/(w*sin+1.6*cos))
+      const pw=w*size,ph=1.6*size
+      c.save();c.translate(x,y+h/2);c.rotate(angle)
+      rect(c,-pw/2,-ph/2,pw,ph,ph/2,fills[k])
+      label(c,words[k][0],0,0,size,k===0&&!night?milk:ink,pw-.78*size,display,800)
+      c.restore()
+    })
+    y+=h+gap
+  }
+  star(c,95,504,39,fg,4,.28,.18)
+  star(c,969,1430,46,fg,4,.29,.12)
+  const second=words.slice(1,3).map(([w,k])=>'«'+w+'» — '+k).join('   ·   ')
+  label(c,page.body,540,1547,55,fg,912,text,760)
+  c.font='640 42px '+text
+  label(c,second&&c.measureText(second).width<1000?second:page.unit!,540,1622,46,fg,907,text,640)
+}
+function weekGrid(c:C,page:Card,style:Style,fg:string){
+  const values=page.values!,peak=Math.max(...values),night=style==='night'
+  const colors=night?['#392f4b','#50446c','#716294','#9682c3','#b7a4ec','#ded2ff']:
+    style==='mono'?['#eee9df','#dad7d1','#b0b4ba','#798394','#4e596d','#242c40']:
+    ['#e9e3fa','#d3c4fa','#b198f4','#8860e7','#5531c2','#281760']
+  const hot=night?yellow:style==='mono'?'#78adfc':orange
+  const banner=night?'#38275d':ink
+  label(c,page.title,540,290,105,fg)
+  label(c,page.caption,540,420,52,fg,915,text,650)
+  rect(c,77,529,926,235,44,banner)
+  label(c,page.labels![0],204,648,82,style==='mono'?milk:yellow,176)
+  label(c,page.labels![1],523,647,103,milk,391)
+  const accent=style==='mono'?'#a5c4ff':green
+  label(c,page.number,862,620,72,accent,215)
+  label(c,page.unit!,862,700,34,accent,220,text,650)
+  for(const [d,day] of weekdays.entries()){
+    const y=935+d*73
+    label(c,day,111,y+25,39,fg,80,text,740)
+    for(let h=0;h<24;h++){
+      const n=values[d*24+h],x=181+h*34.2
+      const shade=n?Math.min(5,1+Math.floor(Math.sqrt(n/peak)*5)):0
+      rect(c,x,y,29,53,9,n===peak?hot:colors[shade])
+      if(n===peak)dot(c,x+14.5,y+26.5,5.5,ink)
+      if(!d&&h%3===0)label(c,String(h).padStart(2,'0'),x+14,881,33,fg,80,text,750)
+    }
+  }
+  label(c,night?'Чем светлее, тем больше сообщений.':'Чем темнее, тем больше сообщений.',540,1550,45,fg,925,text,640)
+  label(c,values.filter(v=>v===peak).length>1?page.body:'Точкой отмечен самый активный час.',540,1622,45,fg,925,text,640)
+}
+function laughChart(c:C,page:Card,style:Style,fg:string){
+  const values=page.values!,peak=Math.max(...values)
+  const accent=style==='mono'?'#5575be':style==='night'?lilac:orange
+  label(c,page.title,540,293,104,fg)
+  c.save();c.translate(485,648);c.rotate(-.119)
+  label(c,'АХАХ',0,-57,219,fg,889)
+  label(c,'АХАХ',0,145,219,accent,889);c.restore()
+  buddy(c,793,845,.79,.29,style==='mono'?'#a5c4ff':yellow,true,true)
+  label(c,page.number,540,1126,170,fg,922)
+  label(c,page.caption,540,1259,60,fg,924,text,660)
+  values.forEach((v,j)=>{
+    const h=v?Math.max(9,v/peak*143):5
+    c.save()
+    if(!v)c.globalAlpha=.2
+    rect(c,78+j*78,1478-h,61,h,29,v===peak?accent:fg)
+    c.restore()
+    label(c,months[j],108+j*78,1517,30,fg,70,text,700)
+  })
+  label(c,page.body,540,1603,48,fg,920,text,710)
+  label(c,page.unit!,540,1670,37,fg,920,text,550)
+}
+function dictionary(c:C,page:Card,style:Style,fg:string){
+  const rows=page.rows!,values=page.values!
+  const hues=style==='mono'?['#a5c4ff','#ece1cd']:[yellow,orange]
+  label(c,page.title,540,289,94,fg)
+  label(c,page.caption,540,404,48,fg,900,text,620)
+  buddy(c,658,588,.42,-.19,hues[0],false,true)
+  buddy(c,894,588,.42,.2,hues[1],true,true)
+  label(c,'Слово',76,733,40,fg,300,text,720,'left')
+  label(c,'Всего',443,733,40,fg,154,text,720)
+  page.names!.forEach((v,j)=>label(c,v,658+j*236,733,40,fg,216,text,740))
+  rows.forEach(([w,n],j)=>{
+    const y=859+(5-rows.length)*63+j*128
+    c.save();c.globalAlpha=.21;rect(c,77,y-66,926,3,1,fg);c.restore()
+    label(c,w,77,y,49,fg,275,text,750,'left')
+    label(c,n,443,y,50,fg,164,text,740)
+    for(let k=0;k<2;k++){
+      const x=658+k*236
+      rect(c,x-108,y-45,216,90,45,hues[k])
+      label(c,num(values[2*j+k]),x,y,53,ink,187,text,780)
+    }
+  })
+  wrap(c,page.body,1577,46,fg,918,text,620)
+}
+
 export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='pop',demo=false,small=false){
   const page=deck[i],{type,rows=[],values=[],labels=[]}=page
   canvas.width=small?270:1080;canvas.height=small?480:1920
@@ -213,14 +394,20 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
   if(small)c.scale(.25,.25)
   const [baseBg,baseFg,a,b]=style==='night'?[ink,milk,[green,lilac,pink,yellow][i%4],orange]:
     style==='mono'?[milk,ink,'#a5c4ff','#ece1cd']:pop[i%pop.length]
-  const bg=['compare','burst','quote'].includes(type)&&[orange,yellow].includes(baseBg)?'#ffe3cf':baseBg
-  const fg=baseFg
+  const custom=type==='week'||type==='cloud'||type==='laugh'||type==='dictionary'
+  const bg=custom&&style==='pop'?(type==='cloud'?lilac:type==='laugh'?pink:type==='week'?milk:ink):
+    ['compare','burst','quote'].includes(type)&&[orange,yellow].includes(baseBg)?'#ffe3cf':baseBg
+  const fg=custom?(bg===ink?milk:ink):baseFg
   c.fillStyle=bg;c.fillRect(0,0,1080,1920)
   if(type==='cover'){
     cover(c,page.number,bg,fg,a,b,false)
     label(c,page.caption,540,1480,76,fg)
     label(c,page.body,540,1600,44,fg,895,text,600)
-  }else{
+  }else if(type==='cloud')cloud(c,page,style,fg)
+  else if(type==='week')weekGrid(c,page,style,fg)
+  else if(type==='laugh')laughChart(c,page,style,fg)
+  else if(type==='dictionary')dictionary(c,page,style,fg)
+  else{
     wrap(c,page.title,325,76,fg,935,display,800,1.08)
     if(type==='compare'){
       const pairNames=page.names!
@@ -329,7 +516,7 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
     wrap(c,page.body,1580,46,fg,915,text,600)
   }
   star(c,98,120,34,fg,8,.5)
-  label(c,demo?'Итоги чата  /  Демо':'Итоги чата',163,122,39,fg,682,text,800,'left')
+  label(c,(demo?'Демо':'Итоги чата')+(type==='cover'?'':'  ·  '+page.period),163,122,39,fg,664,text,800,'left')
   label(c,(i+1)+' / '+deck.length,1005,122,39,fg,205,text,700,'right')
   deck.forEach((_,j)=>{
     c.globalAlpha=j<=i?1:.22
@@ -338,5 +525,5 @@ export function draw(canvas:HTMLCanvasElement,deck:Card[],i:number,style:Style='
   })
   c.globalAlpha=1
   if(!small)texture(c,1080,1920)
-  canvas.setAttribute('aria-label',[page.title,page.number,page.caption,page.body,...rows.flat(),...(page.pairs||[]).flat(),...(page.names||[]),...(page.quotes||[])].join(' '))
+  canvas.setAttribute('aria-label',[page.title,page.number,page.caption,page.body,page.unit||'',...labels,...rows.flat(),...(page.pairs||[]).flat(),...(page.names||[]),...(page.quotes||[])].join(' '))
 }

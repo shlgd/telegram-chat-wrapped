@@ -16,7 +16,7 @@ export function prepare(input:Message[]){
 function participant(name:string){
   return {name,count:0,first:0,voice:0,seconds:0,known:0,stickers:0,rounds:0,roundSeconds:0,roundKnown:0,
     photos:0,videos:0,gif:0,files:0,music:0,night:0,replies:0,text:0,words:0,
-    longest:0,voiceDay:0,bestDay:0,fast:0,answered:0,morning:0,
+    longest:0,voiceDay:0,bestDay:0,fast:0,answered:0,morning:0,laughs:0,
     phrase:'',phraseCount:0,emoji:'',emojiCount:0}
 }
 type Person=ReturnType<typeof participant>
@@ -45,7 +45,36 @@ function add(m:Message,p:Person,h:number){
   }
 }
 function increment<K>(map:Map<K,number>,k:K){map.set(k,(map.get(k)||0)+1)}
-function top<K>(m:Map<K,number>,n=5){return [...m].sort((a,b)=>b[1]-a[1]).slice(0,n)}
+function top<K>(m:Map<K,number>,n=5){
+  const best:[K,number][]=[]
+  for(const [key,count] of m){
+    if(best.length===n&&count<=best[n-1][1])continue
+    let i=best.length
+    while(i&&count>best[i-1][1])i--
+    best.splice(i,0,[key,count])
+    if(best.length>n)best.pop()
+  }
+  return best
+}
+const link=/(?:https?:\/\/|tg:\/\/|www\.|(?:^|[^\p{L}])(?:t|telegram)\.me\/|@)/iu
+function plain(s:string){
+  const lower=s.toLowerCase().normalize('NFC')
+  // Remove the entire token, including the part of an email before "@".
+  return link.test(lower)?lower.split(/\s+/).filter(w=>!link.test(w)).join(' '):lower
+}
+export function hasLaughter(s:string){
+  if(/[😂🤣]/u.test(s))return true
+  // Allow Latin, Cyrillic and mixed spellings, and the frequent "ха-ха".
+  // Check separate words to avoid interpreting endings like "черепахах".
+  if(!/[хxh]/iu.test(s))return false
+  if(/(?:^|[^\p{L}])(?:[хxh][аaеe][\s-]+){1,6}[хxh][аaеe](?!\p{L})/iu.test(s))return true
+  for(const token of s.match(/\p{L}{4,}/gu)||[]){
+    if(!/(?:[хxh][аaеe]){2}|(?:[аa][хxh]){2}/iu.test(token))continue
+    const noise=token.replace(/[хxhаaеe]/giu,'').length
+    if(noise<=token.length*.25)return true
+  }
+  return false
+}
 const stop=new Set('это что как так там еще ещё вот мне уже тут нет да не или если где был была есть было будет они вот все всё для она оно это его щас просто тоже очень даже меня тебе тебя чтобы можно чего только такой такая надо надо как типа так ему потому который тогда это этом когда какие опять быть пока уже или сам так ему кто куда них нам кто про чем тебе где сейчас потом раз вот может уже ну моя мой чем этом так хорошо того свой нее тут себе чтобы сделать лишь это вообще лет если когда еще and the for you are was this not that but like just your from have with can'.split(' '))
 export function analyze(all:Message[],o:Options){
   const period=all.filter(m=>!o.year||yearOf(m)===o.year)
@@ -54,6 +83,7 @@ export function analyze(all:Message[],o:Options){
   if(!rows.length)throw new InputError('За этот период не осталось сообщений. Выберите другой год или верните пересланные.')
   const people=new Map<string,Person>(),totals=participant('Все')
   const days=new Map<number,number>(),months=Array<number>(12).fill(0),hours=Array<number>(24).fill(0)
+  const week=Array<number>(7*24).fill(0),laughMonths=Array<number>(12).fill(0)
   const stickers=new Map<string,number>(),words=new Map<string,number>(),phrases=new Map<string,number>(),emojis=new Map<string,number>()
   const byPhrase=new Map<string,Map<string,number>>(),byEmoji=new Map<string,Map<string,number>>()
   let previous:Message|undefined,windowStart=0,burst=0,burstTime=0,burstAt=0
@@ -75,9 +105,12 @@ export function analyze(all:Message[],o:Options){
     while(rows[windowStart].time<=m.time-600000)windowStart++
     if(i-windowStart+1>burst){burst=i-windowStart+1;burstTime=rows[windowStart].time;burstAt=windowStart}
     if(day!==voiceDay){voiceDay=day;voiceDayTime=0}
-    if(m.media==='voice_message')voiceDayTime+=m.seconds||0
-    if(voiceDayTime>totals.voiceDay){totals.voiceDay=voiceDayTime;totals.bestDay=day*DAY}
+    if(m.media==='voice_message'&&m.seconds!=null){
+      voiceDayTime+=m.seconds
+      if(voiceDayTime>totals.voiceDay||totals.known===1){totals.voiceDay=voiceDayTime;totals.bestDay=day*DAY}
+    }
     hours[h]++;months[date.getUTCMonth()]++
+    week[((date.getUTCDay()+6)%7)*24+h]++
     if(day!==lastDay){
       p.first++;totals.first++
       run=lastDay===day-1?run+1:1
@@ -88,14 +121,15 @@ export function analyze(all:Message[],o:Options){
     if(m.emoji&&m.media==='sticker')increment(stickers,m.emoji)
     if(m.media==='voice_message')maxVoice=Math.max(maxVoice,m.seconds||0)
     if(!m.text||m.forwarded)continue
-    const text=m.text.toLocaleLowerCase('ru').replace(/(?:https?:\/\/|www\.|@)\S+/giu,' ')
+    const text=plain(m.text)
+    if(hasLaughter(text)){p.laughs++;totals.laughs++;laughMonths[date.getUTCMonth()]++}
     const tokens=text.match(/\p{L}+/gu)||[]
     p.words+=tokens.length;totals.words+=tokens.length
     if(!o.words)continue
     if(!byPhrase.has(m.author)){byPhrase.set(m.author,new Map());byEmoji.set(m.author,new Map())}
     const personal=byPhrase.get(m.author)!,icons=byEmoji.get(m.author)!
     for(const word of tokens)if(word.length>=3&&word.length<=22&&!stop.has(word))increment(words,word)
-    if(tokens.length>=2&&tokens.length<=5&&tokens.join(' ').length<=32&&!/[\d@/]/.test(m.text)){increment(phrases,tokens.join(' '));increment(personal,tokens.join(' '))}
+    if(tokens.length>=2&&tokens.length<=5&&tokens.join(' ').length<=32&&!/[\d@/]/.test(m.text)&&!link.test(m.text)){increment(phrases,tokens.join(' '));increment(personal,tokens.join(' '))}
     for(const emoji of new Set(text.match(/\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*/gu)||[])){increment(emojis,emoji);increment(icons,emoji)}
   }
   for(const [author,p] of people){
@@ -104,13 +138,27 @@ export function analyze(all:Message[],o:Options){
     const emo=top(byEmoji.get(author)||new Map<string,number>(),1)[0]
     if(emo){p.emoji=emo[0];p.emojiCount=emo[1]}
   }
-  const main=[...people.entries()].sort((a,b)=>b[1].count-a[1].count).slice(0,2).map(x=>x[0])
+  const ranked=[...people.entries()].sort((a,b)=>b[1].count-a[1].count)
+  const main=ranked.slice(0,2).map(x=>x[0])
+  const vocabulary=top(words,7)
+  const bySpeaker=vocabulary.map(()=>[0,0])
+  if(vocabulary.length&&main.length===2){
+    const positions=new Map(vocabulary.map(([word],i)=>[word,i]))
+    for(const m of rows){
+      const speaker=main.indexOf(m.author)
+      if(speaker===-1||!m.text||m.forwarded)continue
+      for(const token of plain(m.text).match(/\p{L}+/gu)||[]){
+        const index=positions.get(token)
+        if(index!==undefined)bySpeaker[index][speaker]++
+      }
+    }
+  }
   const burstAuthors=rows.slice(burstAt,burstAt+burst).map(m=>main.indexOf(m.author))
   const [peak,count]=top(days,1)[0]
   const quotes:{name:string,text:string,time:number,who:number}[]=[]
   if(o.quotes){
     const candidates=rows.filter(m=>Math.floor(m.time/DAY)===peak)
-    const eligible=(m:Message)=>!m.forwarded&&m.text.length>=4&&m.text.length<=74&&!/[\d@/]|https?:|www\./i.test(m.text)
+    const eligible=(m:Message)=>!m.forwarded&&m.text.length>=4&&m.text.length<=74&&!/[\d@/]/.test(m.text)&&!link.test(m.text)
     for(let i=1;i<candidates.length;i++){
       const a=candidates[i-1],b=candidates[i]
       if(eligible(a)&&eligible(b)&&a.author!==b.author&&b.time-a.time<=180000){
@@ -119,9 +167,9 @@ export function analyze(all:Message[],o:Options){
       }
     }
   }
-  return {year:o.year,burst,burstTime,burstAuthors,forwarded,totals,people:[...people.values()].sort((a,b)=>b.count-a.count),
+  return {year:o.year,burst,burstTime,burstAuthors,forwarded,totals,people:ranked.map(x=>x[1]),
     first:rows[0].time,last:rows.at(-1)!.time,days:days.size,streak,runEnd:runEnd*DAY,
-    peak:peak*DAY,count,hours,months,maxVoice,stickerTop:top(stickers),words:top(words),
+    peak:peak*DAY,count,hours,months,week,laughMonths,maxVoice,stickerTop:top(stickers),words:vocabulary,bySpeaker,
     phrases:top(phrases).filter(([,n])=>n>1),emoji:top(emojis),quotes,
     hour:hours.indexOf(Math.max(...hours)),month:months.indexOf(Math.max(...months))}
 }

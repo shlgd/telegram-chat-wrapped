@@ -34,6 +34,9 @@ h1 span svg{position:absolute;width:101%;height:auto;left:1%;bottom:-10%}
 .hint,.secure,small,footer,#period,#dateRange,#notice{font-size:15px;color:#625b6e}
 .hint{margin:13px 0 24px}
 .demo{letter-spacing:-.02em;color:#5736ba;font-weight:750}
+.examples{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+#allExamples{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:760px){.examples{justify-content:center;gap:9px 16px;font-size:15px}}
 .secure{margin-top:42px;gap:7px}
 .secure svg{width:18px;height:18px}
 .art{width:72%;max-width:435px;aspect-ratio:1080/1370;position:relative;justify-self:center;isolation:isolate;transform:rotate(5deg);transition:transform .35s}

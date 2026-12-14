@@ -3,7 +3,7 @@ import '@fontsource-variable/unbounded'
 import './style.css'
 import LocalReader from './worker?worker&inline'
 import {BlobReader,BlobWriter,ZipWriter,configure} from '@zip.js/zip.js'
-import {cards,draw,fonts,hero,type Card,type Style} from './cards'
+import {cards,draw,fonts,hero,shortName,type Card,type Style} from './cards'
 import {date,num,seconds,type Stats,type Options} from './stats'
 import {demo} from './demo'
 import {pathOf,sources} from './sources'
@@ -20,6 +20,8 @@ const ready=fonts().then(()=>hero($<HTMLCanvasElement>('hero')))
 let worker:Worker|undefined,selected:File[]=[],isDemo=false,stats:Stats|undefined
 let position=0,deck:Card[]=[],style:Style='pop',skipped=0,working=false
 let sourceFormat=''
+let allExamples=false,runId=0
+let pending:{id:number,options:Options,anonymous:boolean}|undefined
 let options:Options={year:2026,words:true,quotes:false,includeForwarded:true},anonymous=false
 function pop(title:string,description='',...content:HTMLElement[]){
   body.replaceChildren()
@@ -35,10 +37,11 @@ function busy(title:string){
   pop(title,'Всё обрабатывается на этом устройстве.',bar)
 }
 function stop(){
-  worker?.terminate();worker=undefined;selected=[];working=false
+  worker?.terminate();worker=undefined;selected=[];working=false;pending=undefined
 }
 function cancel(){
-  if(working||selected.length)stop()
+  if(pending&&deck.length)pending=undefined
+  else if(working||selected.length)stop()
   dismiss()
 }
 modal.querySelector('button')!.onclick=cancel
@@ -131,6 +134,7 @@ function openSource(files:File[]){
   worker=new LocalReader()
   worker.onerror=()=>{stop();pop('Не удалось прочитать файл','Попробуйте экспорт одного чата без вложений или другой браузер.')}
   worker.onmessage=({data})=>{
+    if(data.requestId!=null&&data.requestId!==pending?.id)return
     working=false
     if(data.kind==='password'){
       const form=element('form'),password=element('input'),submit=element('button','Открыть')
@@ -149,8 +153,11 @@ function openSource(files:File[]){
     }else if(data.kind==='years'){
       selected=[];skipped=data.skipped;sourceFormat=data.format;setup(data.years);calculate()
     }else if(data.kind==='result'){
-      dismiss();void result(data.stats)
+      const request=pending!
+      pending=undefined
+      dismiss();void result(data.stats,request.options,request.anonymous)
     }else{
+      pending=undefined
       if(data.step!=='analyze')stop()
       const back=element('button',data.step==='analyze'?'Настроить':'Понятно')
       back.className='primary';back.onclick=()=>{dismiss();if(data.step==='analyze')preferences()}
@@ -180,28 +187,41 @@ function preferences(){
 btn('settings').onclick=preferences
 $('options').onsubmit=e=>{
   e.preventDefault()
-  const changed=options.year!==Number(year.value)
-  options={year:Number(year.value),words:input('words').checked,quotes:input('quotes').checked,includeForwarded:input('forwarded').checked}
-  anonymous=input('anonymous').checked;prefs.close()
-  if(changed)position=0
-  calculate()
+  const next={year:Number(year.value),words:input('words').checked,quotes:input('quotes').checked,includeForwarded:input('forwarded').checked}
+  prefs.close()
+  calculate(next,input('anonymous').checked)
 }
-function calculate(){
-  if(isDemo){void result(demo(options));return}
+function calculate(next=options,hide=anonymous){
+  if(isDemo){void result(demo(next),next,hide);return}
   busy('Считаем итоги')
-  worker?.postMessage({action:'analyze',options})
+  pending={id:++runId,options:next,anonymous:hide}
+  worker?.postMessage({action:'analyze',options:next,requestId:pending.id})
 }
 btn('coverBtn').onclick=btn('demo').onclick=()=>{
   isDemo=true;skipped=0;sourceFormat='';setup([2026]);calculate()
 }
+async function examples(){
+  isDemo=true;allExamples=true;setup([2026]);options.quotes=true
+  await result(demo(options))
+  exportGrid()
+}
+btn('allExamples').onclick=examples
+if(location.hash==='#demo')void examples()
 btn('restart').onclick=()=>{
   stop()
   // A fresh document also removes old canvases, form fields and text from memory.
-  location.replace(location.pathname)
+  history.replaceState(null,'',location.pathname+location.search)
+  location.reload()
 }
-async function result(data:Stats){
+async function result(data:Stats,next=options,hide=anonymous){
   await ready
-  stats=data;deck=cards(data,anonymous)
+  const title=deck[position]?.title
+  const newYear=options.year!==next.year
+  options=next;anonymous=hide
+  stats=data;deck=cards(data,anonymous,allExamples)
+  const retained=deck.findIndex(c=>c.title===title)
+  if(newYear)position=0
+  else if(retained!==-1)position=retained
   $('home').hidden=true;$('report').hidden=false
   btn('restart').hidden=false;$('miniExport').hidden=false;$('guideLink').hidden=true
   $('rail').replaceChildren()
@@ -222,7 +242,7 @@ function table(s:Stats){
   table.replaceChildren()
   const head=table.createTHead().insertRow()
   const participants=s.people.slice(0,2)
-  const names=participants.map((p,i)=>anonymous?'Участник '+(i+1):p.name.slice(0,22))
+  const names=participants.map((p,i)=>anonymous?'Участник '+(i+1):shortName(p.name,22))
   if(names[0]===names[1]){names[0]+=' 1';names[1]+=' 2'}
   for(const name of ['Показатель',...names,'Всего']){
     const th=element('th',name);th.scope='col';head.append(th)
@@ -252,6 +272,7 @@ function table(s:Stats){
   row('Время кружочков',p=>length(p.roundKnown,p.rounds,p.roundSeconds))
   row('Фото',p=>p.photos);row('Видео',p=>p.videos);row('GIF',p=>p.gif)
   row('Аудиофайлы',p=>p.music);row('Файлы',p=>p.files)
+  row('Сообщения со смехом',p=>p.laughs)
   if(options.words){
     row('Частая реплика',p=>p.phrase||'—',s.phrases[0]?.[0]||'—')
     row('Эмодзи в тексте',p=>p.emoji||'—',s.emoji[0]?.[0]||'—')
@@ -369,7 +390,7 @@ function exportGrid(){
     }
     item.append(open,save);grid.append(item)
   }
-  pop('Быстрый экспорт','Нажмите ↓ PNG под любой карточкой. Нажатие на саму картинку откроет её крупно.',grid)
+  pop(isDemo?'Все карточки демо':'Быстрый экспорт','Откройте карточку крупно или скачайте PNG для сторис. Формат 9:16, 1080 × 1920.',grid)
   modal.scrollTop=0
 }
 btn('sheets').onclick=btn('miniExport').onclick=exportGrid
